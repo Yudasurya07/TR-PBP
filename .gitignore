@@ -1,0 +1,27 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Installed dependencies and generated builds
+**/vendor/
+**/node_modules/
+**/dist/
+**/build/
+
+# Runtime data, logs, caches, and uploaded payment proofs
+**/storage/logs/*
+**/storage/framework/cache/*
+**/storage/framework/sessions/*
+**/storage/framework/views/*
+**/storage/app/private/*
+**/bootstrap/cache/*.php
+**/*.log
+**/.phpunit.result.cache
+
+# Local screenshots and editor files
+/screenshots/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
