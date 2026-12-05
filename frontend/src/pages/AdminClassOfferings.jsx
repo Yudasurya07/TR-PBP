@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api.js'
+import AcademicRecordActions from './AcademicRecordActions.jsx'
 
 const emptyClass = {
   id_matkul: '',
@@ -55,7 +56,7 @@ export default function AdminClassOfferings({ data, onRefresh, onStatus }) {
           Mata kuliah
           <select className="form-select" required value={form.id_matkul} onChange={(event) => updateForm('id_matkul', event.target.value)}>
             <option value="">Pilih mata kuliah</option>
-            {(data?.courses ?? []).map((course) => <option key={course.id_matkul} value={course.id_matkul}>{course.kode_matkul} · {course.nama_matkul}</option>)}
+            {(data?.courses ?? []).filter((course) => !course.is_arsip).map((course) => <option key={course.id_matkul} value={course.id_matkul}>{course.kode_matkul} · {course.nama_matkul}</option>)}
           </select>
         </label>
         <label>
@@ -69,14 +70,14 @@ export default function AdminClassOfferings({ data, onRefresh, onStatus }) {
           Tahun akademik
           <select className="form-select" required value={form.id_tahun_akademik} onChange={(event) => updateForm('id_tahun_akademik', event.target.value)}>
             <option value="">Pilih periode</option>
-            {(data?.years ?? []).map((year) => <option key={year.id_tahun_akademik} value={year.id_tahun_akademik}>{year.nama_tahun} · {year.semester}{year.is_aktif ? ' (aktif)' : ''}</option>)}
+            {(data?.years ?? []).filter((year) => !year.is_arsip).map((year) => <option key={year.id_tahun_akademik} value={year.id_tahun_akademik}>{year.nama_tahun} · {year.semester}{year.is_aktif ? ' (aktif)' : ''}</option>)}
           </select>
         </label>
         <label>
           Ruangan
           <select className="form-select" required value={form.id_ruangan} onChange={(event) => updateForm('id_ruangan', event.target.value)}>
             <option value="">Pilih ruangan</option>
-            {(data?.rooms ?? []).map((room) => <option key={room.id_ruangan} value={room.id_ruangan}>{room.nama_ruangan} · kapasitas {room.kapasitas}</option>)}
+            {(data?.rooms ?? []).filter((room) => !room.is_arsip).map((room) => <option key={room.id_ruangan} value={room.id_ruangan}>{room.nama_ruangan} · kapasitas {room.kapasitas}</option>)}
           </select>
         </label>
         <label>
@@ -109,7 +110,7 @@ export default function AdminClassOfferings({ data, onRefresh, onStatus }) {
       <div className="table-responsive staff-class-list">
         <table className="table academic-table align-middle mb-0">
           <thead>
-            <tr><th>MATA KULIAH</th><th>PERIODE</th><th>DOSEN</th><th>JADWAL</th><th>RUANGAN</th><th>KUOTA</th></tr>
+            <tr><th>MATA KULIAH</th><th>PERIODE</th><th>DOSEN</th><th>JADWAL</th><th>RUANGAN</th><th>KUOTA</th><th>STATUS</th><th>AKSI</th></tr>
           </thead>
           <tbody>
             {(data?.classes ?? []).map((classItem) => (
@@ -120,6 +121,27 @@ export default function AdminClassOfferings({ data, onRefresh, onStatus }) {
                 <td>{classItem.hari}, {classItem.jam_mulai}–{classItem.jam_selesai}</td>
                 <td>{classItem.nama_ruangan ?? '—'}</td>
                 <td>{classItem.kuota}</td>
+                <td>{classItem.is_arsip ? 'Arsip' : 'Aktif'}</td>
+                <td>
+                  <AcademicRecordActions
+                    resource="classes"
+                    id={classItem.id_kelas}
+                    record={classItem}
+                    fields={[
+                      { name: 'id_matkul', label: 'Mata kuliah', options: (data?.courses ?? []).filter((course) => !course.is_arsip).map((course) => ({ value: course.id_matkul, label: `${course.kode_matkul} · ${course.nama_matkul}` })) },
+                      { name: 'id_dosen', label: 'Dosen pengampu', options: (data?.lecturers ?? []).map((lecturer) => ({ value: lecturer.id_dosen, label: lecturer.nama_lengkap })) },
+                      { name: 'id_tahun_akademik', label: 'Tahun akademik', options: (data?.years ?? []).filter((year) => !year.is_arsip).map((year) => ({ value: year.id_tahun_akademik, label: `${year.nama_tahun} · ${year.semester}` })) },
+                      { name: 'id_ruangan', label: 'Ruangan', options: (data?.rooms ?? []).filter((room) => !room.is_arsip).map((room) => ({ value: room.id_ruangan, label: room.nama_ruangan })) },
+                      { name: 'nama_kelas', label: 'Kelas', maxLength: 10 },
+                      { name: 'hari', label: 'Hari', options: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map((value) => ({ value, label: value })) },
+                      { name: 'jam_mulai', label: 'Mulai', type: 'time' },
+                      { name: 'jam_selesai', label: 'Selesai', type: 'time' },
+                      { name: 'kuota', label: 'Kuota', type: 'number', min: 1, max: 1000 },
+                    ]}
+                    onRefresh={onRefresh}
+                    onStatus={onStatus}
+                  />
+                </td>
               </tr>
             ))}
           </tbody>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, currency, readableStatus } from '../lib/api.js'
 
 export function PageHeading({ title, subtitle, badge }) {
@@ -88,6 +88,39 @@ export function OverviewPage({ dashboard, outstanding, canRegisterCourses, onNav
           </span>
         </div>
       </div>
+
+      <section className="panel my-3" aria-labelledby="student-adviser-heading">
+        <div className="panel-heading">
+          <div>
+            <h2 id="student-adviser-heading">Dosen wali dan perwalian</h2>
+            <p>Identitas dosen wali dan tindak lanjut konsultasi terakhir.</p>
+          </div>
+        </div>
+        {dashboard.academic_advisor ? (
+          <div className="row g-3">
+            <div className="col-md-4">
+              <strong>{dashboard.academic_advisor.nama_lengkap}</strong>
+              <div>NIDN {dashboard.academic_advisor.nidn || '—'}</div>
+              {dashboard.academic_advisor.no_hp && <small>{dashboard.academic_advisor.no_hp}</small>}
+            </div>
+            <div className="col-md-4">
+              <strong>Status tindak lanjut</strong>
+              <div>
+                {dashboard.advising
+                  ? readableStatus(dashboard.advising.status_tindak_lanjut)
+                  : 'Belum ada catatan perwalian'}
+              </div>
+              {dashboard.advising?.tanggal && <small>{dashboard.advising.tanggal}</small>}
+            </div>
+            <div className="col-md-4">
+              <strong>{dashboard.advising?.topik || 'Catatan terbaru'}</strong>
+              <div>{dashboard.advising?.catatan || 'Belum ada catatan dari dosen wali.'}</div>
+            </div>
+          </div>
+        ) : (
+          <p className="mb-0">Dosen wali belum ditetapkan. Hubungi administrator akademik.</p>
+        )}
+      </section>
 
       <div className="stats-grid">
         <StatCard icon="bi-journal-bookmark" label="Mata kuliah" value={String(dashboard.stats.course_count)} detail={`${dashboard.stats.total_sks} SKS semester ini`} tone="blue" onClick={() => onNavigate('courses')} />
@@ -499,6 +532,56 @@ export function GradesPage({ dashboard }) {
 
 export function AttendancePage({ dashboard }) {
   const [courseFilter, setCourseFilter] = useState('all')
+  const [corrections, setCorrections] = useState([])
+  const [correctionsLoading, setCorrectionsLoading] = useState(true)
+  const [correctionError, setCorrectionError] = useState('')
+  const [correctionMessage, setCorrectionMessage] = useState('')
+  const [requestingId, setRequestingId] = useState(null)
+  const [requestedStatus, setRequestedStatus] = useState('Hadir')
+  const [reason, setReason] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    api('/attendance/corrections')
+      .then((response) => {
+        if (active) setCorrections(response.corrections ?? [])
+      })
+      .catch((error) => {
+        if (active) setCorrectionError(error instanceof Error ? error.message : 'Riwayat koreksi presensi gagal dimuat.')
+      })
+      .finally(() => {
+        if (active) setCorrectionsLoading(false)
+      })
+
+    return () => { active = false }
+  }, [])
+
+  async function submitCorrection(event, attendance) {
+    event.preventDefault()
+    setSubmitting(true)
+    setCorrectionError('')
+    setCorrectionMessage('')
+    try {
+      const response = await api('/attendance/corrections', undefined, {
+        method: 'POST',
+        body: JSON.stringify({
+          id_presensi: Number(attendance.id_presensi),
+          status_diminta: requestedStatus,
+          alasan: reason,
+        }),
+      })
+      setCorrections((current) => [response.correction, ...current])
+      setCorrectionMessage(response.message)
+      setRequestingId(null)
+      setReason('')
+    } catch (error) {
+      setCorrectionError(error instanceof Error ? error.message : 'Pengajuan koreksi presensi gagal dikirim.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const courseOptions = useMemo(() => {
     const map = new Map()
     dashboard.attendance.forEach((record) => {
@@ -550,23 +633,84 @@ export function AttendancePage({ dashboard }) {
             </select>
           )}
         </div>
+        {correctionError && <div className="alert alert-warning mx-3" role="alert">{correctionError}</div>}
+        {correctionMessage && <div className="alert alert-success mx-3" role="status">{correctionMessage}</div>}
+        {correctionsLoading && <p className="staff-muted mx-3">Memuat riwayat pengajuan koreksi…</p>}
         {filteredAttendance.length ? (
           <div className="table-responsive">
             <table className="table academic-table align-middle mb-0">
-              <thead><tr><th>MATA KULIAH &amp; PERTEMUAN</th><th>MATERI</th><th>TANGGAL</th><th>STATUS</th><th>KETERANGAN</th></tr></thead>
+              <thead><tr><th>MATA KULIAH &amp; PERTEMUAN</th><th>MATERI</th><th>TANGGAL</th><th>STATUS</th><th>KETERANGAN</th><th>KOREKSI</th></tr></thead>
               <tbody>{filteredAttendance.map((record, index) => (
-                <tr key={record.id_presensi || index}>
-                  <td>
-                    <strong>{record.nama_matkul || `Pertemuan ${record.pertemuan_ke ?? record.id_pertemuan}`}</strong>
-                    <span>
-                      {record.kode_matkul ? `${record.kode_matkul} · ` : ''}Pertemuan {record.pertemuan_ke ?? record.id_pertemuan}{record.metode ? ` · ${record.metode}` : ''}
-                    </span>
-                  </td>
-                  <td>{record.materi_pembahasan || '—'}</td>
-                  <td>{record.tanggal || '—'}</td>
-                  <td><span className={`status-pill status-${String(record.status_kehadiran).toLowerCase()}`}>{readableStatus(record.status_kehadiran)}</span></td>
-                  <td>{record.keterangan || '—'}</td>
-                </tr>
+                <Fragment key={record.id_presensi || index}>
+                  <tr>
+                    <td>
+                      <strong>{record.nama_matkul || `Pertemuan ${record.pertemuan_ke ?? record.id_pertemuan}`}</strong>
+                      <span>
+                        {record.kode_matkul ? `${record.kode_matkul} · ` : ''}Pertemuan {record.pertemuan_ke ?? record.id_pertemuan}{record.metode ? ` · ${record.metode}` : ''}
+                      </span>
+                    </td>
+                    <td>{record.materi_pembahasan || '—'}</td>
+                    <td>{record.tanggal || '—'}</td>
+                    <td><span className={`status-pill status-${String(record.status_kehadiran).toLowerCase()}`}>{readableStatus(record.status_kehadiran)}</span></td>
+                    <td>{record.keterangan || '—'}</td>
+                    <td>
+                      {(() => {
+                        const latest = corrections.find((item) => String(item.id_presensi) === String(record.id_presensi))
+                        if (latest && latest.status !== 'ditolak') {
+                          return (
+                            <span>
+                              <span className={`status-pill status-${latest.status}`}>{readableStatus(latest.status)}</span>
+                              <small className="d-block mt-1">{latest.status_awal} → {latest.status_diminta}</small>
+                            </span>
+                          )
+                        }
+                        return (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary"
+                            disabled={correctionsLoading}
+                            onClick={() => {
+                              setRequestingId(requestingId === record.id_presensi ? null : record.id_presensi)
+                              setRequestedStatus(record.status_kehadiran === 'Hadir' ? 'Izin' : 'Hadir')
+                              setReason('')
+                            }}
+                          >
+                            {latest ? 'Ajukan lagi' : 'Ajukan koreksi'}
+                          </button>
+                        )
+                      })()}
+                    </td>
+                  </tr>
+                  {requestingId === record.id_presensi && (
+                    <tr>
+                      <td colSpan="6">
+                        <form className="staff-form-grid account-create-form py-3" onSubmit={(event) => submitCorrection(event, record)}>
+                          <label>
+                            Status yang benar
+                            <select className="form-select" value={requestedStatus} onChange={(event) => setRequestedStatus(event.target.value)}>
+                              {['Hadir', 'Izin', 'Sakit', 'Alpa'].map((status) => <option key={status} value={status}>{readableStatus(status)}</option>)}
+                            </select>
+                          </label>
+                          <label style={{ gridColumn: 'span 2' }}>
+                            Alasan koreksi
+                            <input className="form-control" required minLength="10" maxLength="500" value={reason} onChange={(event) => setReason(event.target.value)} />
+                          </label>
+                          <div className="d-flex gap-2 align-items-end">
+                            <button className="btn btn-primary" type="submit" disabled={submitting}>
+                              {submitting ? 'Mengirim…' : 'Kirim pengajuan'}
+                            </button>
+                            <button className="btn btn-outline-secondary" type="button" onClick={() => setRequestingId(null)}>Batal</button>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  )}
+                  {corrections.filter((item) => String(item.id_presensi) === String(record.id_presensi) && item.status === 'ditolak').slice(0, 1).map((item) => (
+                    <tr key={`correction-${item.id_koreksi_presensi}`}>
+                      <td colSpan="6"><small className="text-danger">Pengajuan sebelumnya ditolak: {item.catatan_review || 'Hubungi dosen untuk informasi lebih lanjut.'}</small></td>
+                    </tr>
+                  ))}
+                </Fragment>
               ))}</tbody>
             </table>
           </div>

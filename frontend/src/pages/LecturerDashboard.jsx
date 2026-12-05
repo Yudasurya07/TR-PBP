@@ -3,11 +3,14 @@ import { api, readQueryParam, syncQueryParam } from '../lib/api.js'
 import LecturerTeaching from './LecturerTeaching.jsx'
 import LecturerThesis from './LecturerThesis.jsx'
 import LecturerKrsRequests from './LecturerKrsRequests.jsx'
+import LecturerAdvising from './LecturerAdvising.jsx'
+import LecturerAttendanceCorrections from './LecturerAttendanceCorrections.jsx'
 import StaffDashboardShell from '../components/StaffDashboardShell.jsx'
 import ProfilePage from '../components/ProfilePage.jsx'
 
 const sections = [
   { id: 'krs', title: 'Persetujuan KRS', icon: 'bi-journal-check' },
+  { id: 'advising', title: 'Perwalian', icon: 'bi-people' },
   { id: 'classes', title: 'Perkuliahan', icon: 'bi-easel' },
   { id: 'attendance', title: 'Presensi', icon: 'bi-calendar2-check' },
   { id: 'grades', title: 'Nilai', icon: 'bi-bar-chart' },
@@ -19,6 +22,7 @@ const lecturerSectionIds = sections.map((item) => item.id)
 
 const sectionDescriptions = {
   krs: 'Tinjau pilihan kelas serta perubahan KRS mahasiswa bimbingan sebelum menyetujuinya.',
+  advising: 'Pantau ringkasan akademik mahasiswa perwalian dan catat tindak lanjut konsultasi.',
   classes: 'Lihat kelas yang Anda ampu dan pilih tindakan yang diperlukan.',
   attendance: 'Catat pertemuan dan kelola kehadiran mahasiswa per kelas.',
   grades: 'Masukkan nilai untuk mahasiswa yang KRS-nya telah disetujui.',
@@ -33,6 +37,8 @@ export default function LecturerDashboard({ user, onLogout }) {
   const [kprsRequests, setKprsRequests] = useState([])
   const [classes, setClasses] = useState([])
   const [projects, setProjects] = useState([])
+  const [advisees, setAdvisees] = useState([])
+  const [attendanceCorrections, setAttendanceCorrections] = useState([])
   const [comments, setComments] = useState({})
   const [loading, setLoading] = useState(true)
   const [workflowLoading, setWorkflowLoading] = useState(() => !['krs', 'profile'].includes(readQueryParam('section', lecturerSectionIds, 'krs')))
@@ -102,10 +108,18 @@ export default function LecturerDashboard({ user, onLogout }) {
 
     let active = true
     const isThesis = section === 'thesis'
-    api(isThesis ? '/dosen/thesis' : '/dosen/classes')
+    const isAdvising = section === 'advising'
+    const loadData = section === 'attendance'
+      ? Promise.all([api('/dosen/classes'), api('/dosen/attendance-corrections')])
+      : api(isThesis ? '/dosen/thesis' : isAdvising ? '/dosen/perwalian' : '/dosen/classes')
+    loadData
       .then((response) => {
         if (!active) return
-        if (isThesis) setProjects(response.projects)
+        if (section === 'attendance') {
+          setClasses(response[0].classes)
+          setAttendanceCorrections(response[1].corrections ?? [])
+        } else if (isThesis) setProjects(response.projects)
+        else if (isAdvising) setAdvisees(response.students ?? [])
         else setClasses(response.classes)
       })
       .catch((reason) => {
@@ -120,9 +134,40 @@ export default function LecturerDashboard({ user, onLogout }) {
 
   async function refreshWorkflow() {
     const isThesis = section === 'thesis'
-    const response = await api(isThesis ? '/dosen/thesis' : '/dosen/classes')
+    const isAdvising = section === 'advising'
+    if (section === 'attendance') {
+      const [classResponse, correctionResponse] = await Promise.all([
+        api('/dosen/classes'),
+        api('/dosen/attendance-corrections'),
+      ])
+      setClasses(classResponse.classes)
+      setAttendanceCorrections(correctionResponse.corrections ?? [])
+      return
+    }
+
+    const response = await api(isThesis ? '/dosen/thesis' : isAdvising ? '/dosen/perwalian' : '/dosen/classes')
     if (isThesis) setProjects(response.projects)
+    else if (isAdvising) setAdvisees(response.students ?? [])
     else setClasses(response.classes)
+  }
+
+  async function reviewAttendanceCorrection(correction, decision, comment) {
+    setBusyId(correction.id_koreksi_presensi)
+    setError('')
+    setMessage('')
+
+    try {
+      const response = await api(`/dosen/attendance-corrections/${correction.id_koreksi_presensi}/review`, undefined, {
+        method: 'POST',
+        body: JSON.stringify({ decision, comment: comment || null }),
+      })
+      await refreshWorkflow()
+      setMessage(response.message)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Koreksi presensi gagal diproses.')
+    } finally {
+      setBusyId(null)
+    }
   }
 
   async function review(request, decision) {
@@ -211,7 +256,18 @@ export default function LecturerDashboard({ user, onLogout }) {
         {section !== 'krs' && section !== 'profile' && (workflowLoading ? (
           <div className="loading-panel"><div className="spinner-border text-primary" role="status" /><span>Memuat data dosen…</span></div>
         ) : ['classes', 'attendance', 'grades'].includes(section) ? (
-          <LecturerTeaching mode={section} classes={classes} onRefresh={refreshWorkflow} onNavigate={navigate} />
+          <>
+            {section === 'attendance' && (
+              <LecturerAttendanceCorrections
+                corrections={attendanceCorrections}
+                busyId={busyId}
+                onReview={reviewAttendanceCorrection}
+              />
+            )}
+            <LecturerTeaching mode={section} classes={classes} onRefresh={refreshWorkflow} onNavigate={navigate} />
+          </>
+        ) : section === 'advising' ? (
+          <LecturerAdvising students={advisees} onRefresh={refreshWorkflow} />
         ) : (
           <LecturerThesis projects={projects} onRefresh={refreshWorkflow} />
         ))}

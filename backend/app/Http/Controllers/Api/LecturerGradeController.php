@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -31,6 +32,9 @@ class LecturerGradeController extends AcademicRecordApiController
         $gradeCollection = $this->collection('nilai');
         $grade = $gradeCollection->where('id_krs_detail', $detailId)->first();
         abort_if($grade?->is_terkunci, 409, 'Nilai telah dikunci dan tidak dapat diubah.');
+        $before = $grade?->only([
+            'nilai_tugas', 'nilai_uts', 'nilai_uas', 'nilai_akhir', 'nilai_huruf', 'bobot_mutu', 'is_terkunci',
+        ]) ?? [];
 
         if (! $grade) {
             $grade = $gradeCollection->newInstance();
@@ -48,6 +52,9 @@ class LecturerGradeController extends AcademicRecordApiController
             'updated_at' => now()->toDateTimeString(),
         ]);
         $grade->save();
+        app(AuditLogger::class)->record($request, 'saved', 'nilai', $grade->id_nilai, $before, $grade->only([
+            'nilai_tugas', 'nilai_uts', 'nilai_uas', 'nilai_akhir', 'nilai_huruf', 'bobot_mutu', 'is_terkunci',
+        ]));
 
         return response()->json(['message' => 'Nilai berhasil disimpan.']);
     }

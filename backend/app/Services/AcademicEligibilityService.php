@@ -23,7 +23,7 @@ class AcademicEligibilityService
             return ['eligible' => false, 'message' => 'Status mahasiswa belum aktif.'];
         }
 
-        if (! $year || ! $start || ! $end) {
+        if (! $year || $year->is_arsip || ! $start || ! $end) {
             return ['eligible' => false, 'message' => 'Periode pengisian KRS belum tersedia.'];
         }
 

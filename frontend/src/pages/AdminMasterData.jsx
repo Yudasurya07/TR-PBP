@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api.js'
+import AcademicRecordActions from './AcademicRecordActions.jsx'
 
 const emptyCourse = { kode_matkul: '', nama_matkul: '', sks: '3', semester_paket: '1', jenis: 'Wajib' }
 const emptyRoom = { kode_ruangan: '', nama_ruangan: '', gedung: '', kapasitas: '40' }
@@ -97,7 +98,7 @@ export default function AdminMasterData({ data, onRefresh, onStatus }) {
 
         <div className="table-responsive staff-class-list">
           <table className="table academic-table align-middle mb-0">
-            <thead><tr><th>MATA KULIAH</th><th>SKS</th><th>SEMESTER</th><th>JENIS</th></tr></thead>
+            <thead><tr><th>MATA KULIAH</th><th>SKS</th><th>SEMESTER</th><th>JENIS</th><th>STATUS</th><th>AKSI</th></tr></thead>
             <tbody>
               {(data?.courses ?? []).map((course) => (
                 <tr key={course.id_matkul}>
@@ -105,6 +106,23 @@ export default function AdminMasterData({ data, onRefresh, onStatus }) {
                   <td>{course.sks}</td>
                   <td>Semester {course.semester_paket}</td>
                   <td>{course.jenis}</td>
+                  <td>{course.is_arsip ? 'Arsip' : 'Aktif'}</td>
+                  <td>
+                    <AcademicRecordActions
+                      resource="courses"
+                      id={course.id_matkul}
+                      record={course}
+                      fields={[
+                        { name: 'kode_matkul', label: 'Kode', maxLength: 20 },
+                        { name: 'nama_matkul', label: 'Nama mata kuliah', maxLength: 120 },
+                        { name: 'sks', label: 'SKS', type: 'number', min: 1, max: 12 },
+                        { name: 'semester_paket', label: 'Semester paket', type: 'number', min: 1, max: 14 },
+                        { name: 'jenis', label: 'Jenis', options: [{ value: 'Wajib', label: 'Wajib' }, { value: 'Pilihan', label: 'Pilihan' }] },
+                      ]}
+                      onRefresh={onRefresh}
+                      onStatus={onStatus}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -145,13 +163,29 @@ export default function AdminMasterData({ data, onRefresh, onStatus }) {
 
         <div className="table-responsive staff-class-list">
           <table className="table academic-table align-middle mb-0">
-            <thead><tr><th>RUANGAN</th><th>GEDUNG</th><th>KAPASITAS</th></tr></thead>
+            <thead><tr><th>RUANGAN</th><th>GEDUNG</th><th>KAPASITAS</th><th>STATUS</th><th>AKSI</th></tr></thead>
             <tbody>
               {(data?.rooms ?? []).map((room) => (
                 <tr key={room.id_ruangan}>
                   <td><strong>{room.nama_ruangan}</strong><span>{room.kode_ruangan}</span></td>
                   <td>{room.gedung}</td>
                   <td>{room.kapasitas} orang</td>
+                  <td>{room.is_arsip ? 'Arsip' : 'Aktif'}</td>
+                  <td>
+                    <AcademicRecordActions
+                      resource="rooms"
+                      id={room.id_ruangan}
+                      record={room}
+                      fields={[
+                        { name: 'kode_ruangan', label: 'Kode ruangan', maxLength: 20 },
+                        { name: 'nama_ruangan', label: 'Nama ruangan', maxLength: 80 },
+                        { name: 'gedung', label: 'Gedung', maxLength: 80 },
+                        { name: 'kapasitas', label: 'Kapasitas', type: 'number', min: 1, max: 1000 },
+                      ]}
+                      onRefresh={onRefresh}
+                      onStatus={onStatus}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>

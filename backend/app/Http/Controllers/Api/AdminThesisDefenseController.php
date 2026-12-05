@@ -19,10 +19,11 @@ class AdminThesisDefenseController extends AcademicRecordApiController
             ? $this->collection('sidang_yudisium')->whereIn('id_tugas_akhir', $projects->pluck('id_tugas_akhir')->all())->get()->keyBy('id_tugas_akhir')
             : collect();
         $rooms = $this->collection('ruangan')->orderBy('nama_ruangan')->get();
+        $availableRooms = $rooms->reject(fn (AcademicRecord $room) => (bool) $room->is_arsip)->values();
         $roomsById = $rooms->keyBy('id_ruangan');
 
         return response()->json([
-            'rooms' => $rooms,
+            'rooms' => $availableRooms,
             'projects' => $projects->map(function (AcademicRecord $project) use ($students, $lecturers, $defenses, $roomsById) {
                 $student = $students->get($project->id_mahasiswa);
                 $advisor = $lecturers->get($project->id_dosen_pembimbing_1);
@@ -55,7 +56,8 @@ class AdminThesisDefenseController extends AcademicRecordApiController
         ]);
 
         $project = $this->collection('tugas_akhir')->where('id_tugas_akhir', (int) $validated['id_tugas_akhir'])->firstOrFail();
-        $this->collection('ruangan')->where('id_ruangan', (int) $validated['id_ruangan'])->firstOrFail();
+        $room = $this->collection('ruangan')->where('id_ruangan', (int) $validated['id_ruangan'])->firstOrFail();
+        abort_if($room->is_arsip, 422, 'Ruangan yang diarsipkan tidak dapat digunakan untuk sidang.');
 
         $defenses = $this->collection('sidang_yudisium');
         $defense = $defenses->where('id_tugas_akhir', $project->id_tugas_akhir)->first();

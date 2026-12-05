@@ -35,6 +35,11 @@
         @media(max-width:520px){.payment-nav-actions{gap:10px}.payment-nav-actions .nav-link{font-size:10px!important}.payment-subnav-inner{padding:8px 15px}}
         @media print{.payment-nav,.payment-subnav,.payment-back-link,.payment-footer,.invoice-download{display:none!important}}
     </style>
+    <style>
+        .payment-nav a:focus-visible,.payment-subnav-link:focus-visible,.payment-back-link:focus-visible{outline:3px solid #76a486;outline-offset:3px}
+        .payment-rejection-reason{display:block;max-width:180px;margin-top:5px;color:#9c4c49;line-height:1.45;overflow-wrap:anywhere}
+        @media(max-width:520px){.payment-nav{height:auto;min-height:64px}.payment-nav-inner{height:auto;min-height:64px;flex-wrap:wrap;gap:8px;padding-top:10px;padding-bottom:10px}.payment-nav-actions{gap:8px}.payment-nav-actions .nav-link{white-space:nowrap}}
+    </style>
 </head>
 <body>
     @php
@@ -48,6 +53,7 @@
                 ['label' => 'Akun pengguna', 'href' => '/?section=accounts', 'active' => false],
                 ['label' => 'Data akademik', 'href' => '/?section=academic', 'active' => false],
                 ['label' => 'Pengajuan cuti', 'href' => '/?section=leave', 'active' => false],
+                ['label' => 'Profil & Akun', 'href' => '/?section=profile', 'active' => false],
                 ['label' => 'Pembayaran', 'href' => '/admin/pembayaran', 'active' => true],
             ]
             : [
@@ -59,6 +65,7 @@
                 ['label' => 'Pembayaran', 'href' => '/pembayaran', 'active' => true],
                 ['label' => 'Cuti kuliah', 'href' => '/?page=leave', 'active' => false],
                 ['label' => 'Tugas akhir', 'href' => '/?page=final-project', 'active' => false],
+                ['label' => 'Profil & Akun', 'href' => '/?page=profile', 'active' => false],
             ];
     @endphp
     <header class="payment-nav">
@@ -73,7 +80,7 @@
             </div>
         </div>
     </header>
-    <nav class="payment-subnav" aria-label="Menu pindah bagian">
+    <nav class="payment-subnav" aria-label="{{ $isAdminPayment ? 'Navigasi admin' : 'Navigasi mahasiswa' }}">
         <div class="payment-subnav-inner">
             @foreach ($subnavItems as $item)
                 <a class="payment-subnav-link {{ $item['active'] ? 'active' : '' }}" href="{{ $item['href'] }}" @if($item['active']) aria-current="page" @endif>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\AcademicRecord;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -86,9 +87,19 @@ class LecturerAttendanceController extends AcademicRecordApiController
                 $record->id_mahasiswa = $entry['id_mahasiswa'];
             }
 
+            $before = [
+                'status_kehadiran' => $record->status_kehadiran,
+                'keterangan' => $record->keterangan,
+            ];
             $record->status_kehadiran = $entry['status_kehadiran'];
             $record->keterangan = trim((string) ($entry['keterangan'] ?? ''));
             $record->save();
+            app(AuditLogger::class)->record($request, 'saved', 'presensi', $record->id_presensi, $before, [
+                'status_kehadiran' => $record->status_kehadiran,
+                'keterangan' => $record->keterangan,
+                'id_pertemuan' => $record->id_pertemuan,
+                'id_mahasiswa' => $record->id_mahasiswa,
+            ]);
         }
 
         return response()->json(['message' => 'Presensi berhasil disimpan.']);

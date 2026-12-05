@@ -125,10 +125,28 @@ class StudentDashboardController extends AcademicRecordApiController
             : null;
         $thesisEligibility = $eligibilityService->thesisEligibility($student);
         $faculty = $this->collection('prodi')->where('id_prodi', $student->id_prodi)->first();
+        $adviser = $student->id_dosen_wali
+            ? $this->collection('dosen')->where('id_dosen', $student->id_dosen_wali)->first()
+            : null;
+        $latestAdvising = $this->collection('perwalian')
+            ->where('id_mahasiswa', $studentId)
+            ->orderByDesc('id_perwalian')
+            ->first();
 
         return response()->json([
             'student' => $student,
             'program_study' => $faculty,
+            'academic_advisor' => $adviser ? [
+                'nama_lengkap' => $adviser->nama_lengkap,
+                'nidn' => $adviser->nidn,
+                'no_hp' => $adviser->no_hp,
+            ] : null,
+            'advising' => $latestAdvising ? [
+                'tanggal' => $latestAdvising->tanggal,
+                'topik' => $latestAdvising->topik,
+                'catatan' => $latestAdvising->catatan,
+                'status_tindak_lanjut' => $latestAdvising->status_tindak_lanjut,
+            ] : null,
             'academic_year' => $academicYear,
             'krs' => $krs,
             'courses' => $courseByDetail->map(fn (array $item) => [

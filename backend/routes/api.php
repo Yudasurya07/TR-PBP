@@ -2,30 +2,40 @@
 
 use App\Http\Controllers\Api\AcademicController;
 use App\Http\Controllers\Api\AdminAcademicController;
+use App\Http\Controllers\Api\AdminAuditLogController;
 use App\Http\Controllers\Api\AdminDashboardController;
 use App\Http\Controllers\Api\AdminLeaveRequestController;
 use App\Http\Controllers\Api\AdminMasterController;
+use App\Http\Controllers\Api\AdminReportController;
 use App\Http\Controllers\Api\AdminThesisDefenseController;
+use App\Http\Controllers\Api\AttendanceCorrectionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CourseRegistrationController;
+use App\Http\Controllers\Api\DokuPaymentController;
 use App\Http\Controllers\Api\KrsChangeController;
+use App\Http\Controllers\Api\LecturerAdvisingController;
 use App\Http\Controllers\Api\LecturerAttendanceController;
 use App\Http\Controllers\Api\LecturerClassController;
 use App\Http\Controllers\Api\LecturerGradeController;
 use App\Http\Controllers\Api\LecturerKrsController;
 use App\Http\Controllers\Api\LecturerThesisController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\StudentDashboardController;
 use App\Http\Controllers\Api\StudentLeaveRequestController;
 use App\Http\Controllers\Api\StudentThesisController;
 use App\Http\Controllers\Api\StudentTranscriptController;
+use App\Http\Controllers\Api\SupportTicketController;
 use App\Http\Middleware\EnsureAcademicAdmin;
 use App\Http\Middleware\EnsureAcademicUser;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('/password/forgot', [PasswordResetController::class, 'requestReset'])->middleware('throttle:5,1');
+Route::post('/password/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 Route::post('/logout', [AuthController::class, 'logout']);
+Route::post('/payments/doku/callback', [DokuPaymentController::class, 'callback'])->middleware('throttle:120,1');
 
 Route::middleware(EnsureAcademicUser::class)->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -45,15 +55,22 @@ Route::middleware(EnsureAcademicUser::class)->group(function () {
     Route::post('/krs', [CourseRegistrationController::class, 'submit']);
     Route::get('/leave-requests', [StudentLeaveRequestController::class, 'index']);
     Route::post('/leave-requests', [StudentLeaveRequestController::class, 'store']);
+    Route::get('/attendance/corrections', [AttendanceCorrectionController::class, 'studentIndex']);
+    Route::post('/attendance/corrections', [AttendanceCorrectionController::class, 'studentStore']);
     Route::get('/thesis/options', [StudentThesisController::class, 'options']);
     Route::post('/thesis', [StudentThesisController::class, 'store']);
+    Route::get('/support/tickets', [SupportTicketController::class, 'index']);
+    Route::post('/support/tickets', [SupportTicketController::class, 'store']);
 
     Route::middleware(EnsureAcademicAdmin::class)->prefix('/admin')->group(function () {
         Route::get('/dashboard', [AdminDashboardController::class, 'dashboard']);
         Route::get('/accounts', [AdminDashboardController::class, 'accounts']);
         Route::post('/accounts', [AdminMasterController::class, 'createAccount']);
+        Route::patch('/accounts/{userId}/profile', [AdminMasterController::class, 'updateStudentProfile']);
         Route::patch('/accounts/{userId}', [AdminDashboardController::class, 'updateAccount']);
         Route::get('/academic-data', [AdminAcademicController::class, 'academicData']);
+        Route::patch('/academic-data/{resource}/{recordId}', [AdminAcademicController::class, 'updateAcademicRecord']);
+        Route::post('/academic-data/{resource}/{recordId}/archive', [AdminAcademicController::class, 'archiveAcademicRecord']);
         Route::post('/academic-years', [AdminAcademicController::class, 'createAcademicYear']);
         Route::post('/academic-years/{yearId}/activate', [AdminAcademicController::class, 'activateAcademicYear']);
         Route::post('/courses', [AdminMasterController::class, 'createCourse']);
@@ -65,9 +82,19 @@ Route::middleware(EnsureAcademicUser::class)->group(function () {
         Route::post('/thesis-defenses', [AdminThesisDefenseController::class, 'upsert']);
         Route::get('/leave-requests', [AdminLeaveRequestController::class, 'leaveRequests']);
         Route::post('/leave-requests/{leaveId}/review', [AdminLeaveRequestController::class, 'reviewLeaveRequest']);
+        Route::get('/reports/filters', [AdminReportController::class, 'filters']);
+        Route::get('/reports/{report}/export', [AdminReportController::class, 'export']);
+        Route::get('/support/tickets', [SupportTicketController::class, 'adminIndex']);
+        Route::post('/support/tickets/{ticketId}/reply', [SupportTicketController::class, 'reply']);
+        Route::get('/audit-logs', [AdminAuditLogController::class, 'index']);
+        Route::post('/payments/doku/{paymentId}/reconcile', [DokuPaymentController::class, 'reconcile']);
     });
 
     Route::prefix('/dosen')->group(function () {
+        Route::get('/attendance-corrections', [AttendanceCorrectionController::class, 'lecturerIndex']);
+        Route::post('/attendance-corrections/{correctionId}/review', [AttendanceCorrectionController::class, 'lecturerReview']);
+        Route::get('/perwalian', [LecturerAdvisingController::class, 'index']);
+        Route::post('/perwalian/{studentId}/consultations', [LecturerAdvisingController::class, 'store']);
         Route::get('/kprs', [KrsChangeController::class, 'lecturerPending']);
         Route::post('/kprs/{kprsId}/review', [KrsChangeController::class, 'lecturerReview']);
         Route::get('/classes', [LecturerClassController::class, 'classes']);

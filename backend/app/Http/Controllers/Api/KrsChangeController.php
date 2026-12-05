@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\AcademicRecord;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -227,6 +228,7 @@ class KrsChangeController extends AcademicRecordApiController
         abort_unless($change->status_persetujuan === 'pending', 409, 'Pengajuan perubahan KRS sudah diproses.');
 
         $krs = $this->collection('krs')->where('id_krs', $change->id_krs)->firstOrFail();
+        $beforeKrs = ['total_sks' => $krs->total_sks];
         $student = $this->collection('mahasiswa')
             ->where('id_mahasiswa', $krs->id_mahasiswa)
             ->where('id_dosen_wali', $lecturer->id_dosen)
@@ -265,9 +267,24 @@ class KrsChangeController extends AcademicRecordApiController
             }
         }
 
+        $beforeChange = [
+            'status_persetujuan' => $change->status_persetujuan,
+            'tgl_persetujuan' => $change->tgl_persetujuan,
+        ];
         $change->status_persetujuan = $validated['decision'];
         $change->tgl_persetujuan = now()->toDateTimeString();
         $change->save();
+        app(AuditLogger::class)->record($request, 'reviewed', 'perubahan_krs', $kprsId, $beforeChange, [
+            'status_persetujuan' => $change->status_persetujuan,
+            'tgl_persetujuan' => $change->tgl_persetujuan,
+            'jenis_perubahan' => $change->jenis_perubahan,
+            'alasan' => $change->alasan,
+        ]);
+        if ($beforeKrs['total_sks'] !== $krs->total_sks) {
+            app(AuditLogger::class)->record($request, 'updated', 'krs', $krs->id_krs, $beforeKrs, [
+                'total_sks' => $krs->total_sks,
+            ]);
+        }
 
         return response()->json([
             'message' => $validated['decision'] === 'disetujui'

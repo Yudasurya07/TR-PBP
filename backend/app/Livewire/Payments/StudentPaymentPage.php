@@ -2,13 +2,16 @@
 
 namespace App\Livewire\Payments;
 
+use App\Exceptions\DokuGatewayException;
 use App\Models\AcademicRecord;
 use App\Services\DemoPaymentInstructions;
+use App\Services\DokuCheckoutService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Throwable;
 
 class StudentPaymentPage extends Component
@@ -35,14 +38,14 @@ class StudentPaymentPage extends Component
 
         if ($invoice) {
             $this->selectedInvoiceId = (string) $invoice->id_tagihan;
-            $this->amount = (string) $this->balanceFor($invoice);
+            $this->amount = (string) $this->amountForInvoice($invoice);
         }
     }
 
     public function updatedSelectedInvoiceId(): void
     {
         $invoice = $this->selectedInvoice();
-        $this->amount = $invoice ? (string) $this->balanceFor($invoice) : '';
+        $this->amount = $invoice ? (string) $this->amountForInvoice($invoice) : '';
         $this->resetValidation();
     }
 
@@ -115,6 +118,26 @@ class StudentPaymentPage extends Component
         session()->flash('success', 'Pengajuan pembayaran berhasil dikirim dan menunggu verifikasi.');
     }
 
+    public function startDokuPayment(): ?RedirectResponse
+    {
+        $this->validate([
+            'amount' => ['required', 'integer', 'min:1'],
+        ]);
+        $student = $this->student();
+        $invoice = $this->selectedInvoice();
+        abort_unless($student && $invoice, 404, 'Tagihan tidak ditemukan.');
+
+        try {
+            $url = app(DokuCheckoutService::class)->start($student, $invoice, (int) $this->amount);
+
+            return redirect()->away($url);
+        } catch (DokuGatewayException $exception) {
+            $this->addError('gateway', $exception->getMessage());
+
+            return null;
+        }
+    }
+
     public function render()
     {
         $student = $this->student();
@@ -136,7 +159,11 @@ class StudentPaymentPage extends Component
             'payments' => $payments,
             'invoice' => $invoice,
             'balance' => $invoice ? $this->balanceFor($invoice) : 0,
+            'canResumeDoku' => $invoice && $payments->contains(fn (AcademicRecord $payment) => (int) $payment->id_tagihan === (int) $invoice->id_tagihan
+                && $payment->gateway_provider === 'doku'
+                && $payment->status_verifikasi === 'pending_gateway'),
             'paymentInstructions' => $paymentInstructions,
+            'dokuEnabled' => (bool) config('services.doku.enabled'),
         ])->layout('layouts.payments', ['title' => 'Pembayaran kuliah']);
     }
 
@@ -166,11 +193,22 @@ class StudentPaymentPage extends Component
     {
         $reserved = $this->collection('pembayaran')
             ->where('id_tagihan', $invoice->id_tagihan)
-            ->whereIn('status_verifikasi', ['pending', 'valid'])
+            ->whereIn('status_verifikasi', ['pending', 'pending_gateway', 'valid'])
             ->get()
             ->sum(fn (AcademicRecord $payment) => (int) $payment->jumlah_bayar);
 
         return max((int) $invoice->nominal_tagihan - $reserved, 0);
+    }
+
+    private function amountForInvoice(AcademicRecord $invoice): int
+    {
+        $pendingGateway = $this->collection('pembayaran')
+            ->where('id_tagihan', $invoice->id_tagihan)
+            ->where('gateway_provider', 'doku')
+            ->where('status_verifikasi', 'pending_gateway')
+            ->first();
+
+        return $pendingGateway ? (int) $pendingGateway->jumlah_bayar : $this->balanceFor($invoice);
     }
 
     private function collection(string $name): AcademicRecord

@@ -9,6 +9,9 @@
     @if ($errors->has('verification'))
         <div class="alert-box alert-info" role="alert">{{ $errors->first('verification') }}</div>
     @endif
+    @if ($errors->has('gateway'))
+        <div class="alert-box alert-info" role="alert">{{ $errors->first('gateway') }}</div>
+    @endif
 
     <div class="payment-grid">
         <section class="payment-card">
@@ -45,7 +48,20 @@
                         <option value="Transfer">Transfer bank</option>
                         <option value="VA">Virtual account</option>
                         <option value="Tunai">Tunai di bagian keuangan</option>
+                        @if ($dokuEnabled)
+                            <option value="DOKU">DOKU Checkout (sandbox)</option>
+                        @endif
                     </select>
+
+                    @if ($method === 'DOKU')
+                        <section class="demo-payment-info" aria-label="Pembayaran DOKU sandbox">
+                            <div class="demo-payment-heading">
+                                <span class="demo-badge">SANDBOX</span>
+                                <strong>Checkout aman oleh DOKU</strong>
+                            </div>
+                            <p class="payment-help">Anda akan diarahkan ke halaman checkout sandbox DOKU. Jangan gunakan untuk transaksi uang sungguhan.</p>
+                        </section>
+                    @endif
 
                     @if (in_array($method, ['Transfer', 'VA'], true) && $paymentInstructions)
                         <section class="demo-payment-info" aria-label="Informasi pembayaran simulasi">
@@ -82,11 +98,19 @@
                         <div wire:loading wire:target="proof" class="wire-loading">Mengunggah bukti…</div>
                     @endif
 
-                    <div wire:loading wire:target="submit" class="wire-loading">Mengirim pengajuan…</div>
-                    <button class="payment-button" type="submit" wire:loading.attr="disabled" wire:target="submit,proof" @disabled($balance < 1)>
-                        <span>Ajukan pembayaran</span>
-                        <span aria-hidden="true">→</span>
-                    </button>
+                    @if ($method === 'DOKU')
+                        <div wire:loading wire:target="startDokuPayment" class="wire-loading">Membuat checkout DOKU…</div>
+                        <button class="payment-button" type="button" wire:click="startDokuPayment" wire:loading.attr="disabled" wire:target="startDokuPayment" @disabled($balance < 1 && !$canResumeDoku)>
+                            <span>Lanjut ke DOKU Sandbox</span>
+                            <span aria-hidden="true">→</span>
+                        </button>
+                    @else
+                        <div wire:loading wire:target="submit" class="wire-loading">Mengirim pengajuan…</div>
+                        <button class="payment-button" type="submit" wire:loading.attr="disabled" wire:target="submit,proof" @disabled($balance < 1)>
+                            <span>Ajukan pembayaran</span>
+                            <span aria-hidden="true">→</span>
+                        </button>
+                    @endif
                 </form>
             @else
                 <div class="alert-box alert-info">Belum ada tagihan kuliah yang tercatat pada akun ini.</div>
@@ -95,8 +119,8 @@
 
         <aside class="payment-card">
             <h2>Informasi pembayaran</h2>
-            <p class="payment-help">Metode pembayaran di halaman ini hanya untuk demonstrasi. Pengajuan tetap menunggu pemeriksaan bagian keuangan.</p>
-            <div class="alert-box alert-info">Rekening, QR, dan virtual account yang ditampilkan adalah data palsu. Tidak ada transaksi bank otomatis.</div>
+            <p class="payment-help">Transfer, QR, dan virtual account manual tetap simulasi. DOKU Checkout, jika dikonfigurasi, hanya terhubung ke lingkungan sandbox.</p>
+            <div class="alert-box alert-info">Jangan transfer dana sungguhan. Checkout DOKU sandbox tidak memproses uang nyata.</div>
             <p class="payment-help">Pilih transfer bank atau virtual account pada formulir untuk melihat data simulasi khusus tagihan.</p>
             <div class="payment-history">
                 <h2>Riwayat pengajuan</h2>
@@ -108,7 +132,15 @@
                                 <tr>
                                     <td>{{ $payment->tgl_bayar }}</td>
                                     <td>Rp {{ number_format($payment->jumlah_bayar, 0, ',', '.') }}</td>
-                                    <td><span class="payment-status status-{{ $payment->status_verifikasi }}">{{ ucfirst($payment->status_verifikasi) }}</span></td>
+                                    <td>
+                                        <span class="payment-status status-{{ $payment->status_verifikasi }}">{{ ucfirst($payment->status_verifikasi) }}</span>
+                                        @if ($payment->status_verifikasi === 'ditolak' && $payment->catatan_verifikasi)
+                                            <small class="payment-rejection-reason">{{ $payment->catatan_verifikasi }}</small>
+                                        @endif
+                                        @if ($payment->gateway_provider === 'doku' && $payment->status_verifikasi === 'pending_gateway' && $payment->gateway_url)
+                                            <a class="payment-rejection-reason" href="{{ $payment->gateway_url }}" target="_blank" rel="noopener noreferrer">Lanjutkan checkout DOKU sandbox</a>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
