@@ -2,12 +2,17 @@
 
 namespace App\Livewire\Payments;
 
+use App\Exceptions\DokuGatewayException;
 use App\Models\AcademicRecord;
+use App\Services\AuditLogger;
+use App\Services\DokuCheckoutService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class AdminPaymentReviewPage extends Component
 {
+    public array $rejectionReasons = [];
+
     public function mount(): void
     {
         abort_unless($this->isAdmin(), 403);
@@ -23,9 +28,15 @@ class AdminPaymentReviewPage extends Component
 
             return;
         }
+        abort_if($payment->gateway_provider === 'doku', 409, 'Pembayaran DOKU hanya dapat diselesaikan melalui notifikasi gateway.');
 
+        $before = ['status_verifikasi' => $payment->status_verifikasi, 'catatan_verifikasi' => $payment->catatan_verifikasi];
         $payment->status_verifikasi = 'valid';
         $payment->save();
+        app(AuditLogger::class)->record(request(), 'verified', 'pembayaran', $paymentId, $before, [
+            'status_verifikasi' => $payment->status_verifikasi,
+            'catatan_verifikasi' => $payment->catatan_verifikasi,
+        ]);
         $this->syncInvoiceStatus((int) $payment->id_tagihan);
 
         session()->flash('success', 'Pembayaran berhasil diverifikasi. Status tagihan telah diperbarui.');
@@ -41,11 +52,40 @@ class AdminPaymentReviewPage extends Component
 
             return;
         }
+        abort_if($payment->gateway_provider === 'doku', 409, 'Pembayaran DOKU tidak dapat ditolak secara manual.');
 
+        $reasonKey = "rejectionReasons.{$paymentId}";
+        $validated = $this->validate([
+            $reasonKey => ['required', 'string', 'max:500'],
+        ], [
+            "{$reasonKey}.required" => 'Alasan penolakan wajib diisi.',
+            "{$reasonKey}.max" => 'Alasan penolakan tidak boleh lebih dari 500 karakter.',
+        ]);
+
+        $before = ['status_verifikasi' => $payment->status_verifikasi, 'catatan_verifikasi' => $payment->catatan_verifikasi];
         $payment->status_verifikasi = 'ditolak';
+        $payment->catatan_verifikasi = trim($validated['rejectionReasons'][$paymentId]);
         $payment->save();
+        app(AuditLogger::class)->record(request(), 'rejected', 'pembayaran', $paymentId, $before, [
+            'status_verifikasi' => $payment->status_verifikasi,
+            'catatan_verifikasi' => $payment->catatan_verifikasi,
+        ]);
+        unset($this->rejectionReasons[$paymentId]);
 
-        session()->flash('success', 'Pengajuan pembayaran ditolak. Mahasiswa dapat mengajukan kembali.');
+        session()->flash('success', 'Pengajuan pembayaran ditolak. Alasan penolakan dapat dilihat mahasiswa.');
+    }
+
+    public function reconcile(int $paymentId): void
+    {
+        abort_unless($this->isAdmin(), 403);
+        $payment = $this->collection('pembayaran')->where('id_pembayaran', $paymentId)->firstOrFail();
+
+        try {
+            $status = app(DokuCheckoutService::class)->reconcile($payment);
+            session()->flash('success', "Status transaksi DOKU: {$status}.");
+        } catch (DokuGatewayException $exception) {
+            $this->addError('verification', $exception->getMessage());
+        }
     }
 
     public function render()
@@ -67,8 +107,8 @@ class AdminPaymentReviewPage extends Component
         });
 
         return view('livewire.payments.admin-payment-review-page', [
-            'pendingPayments' => $rows->filter(fn (array $row) => $row['payment']->status_verifikasi === 'pending')->values(),
-            'paymentHistory' => $rows->reject(fn (array $row) => $row['payment']->status_verifikasi === 'pending')->values(),
+            'pendingPayments' => $rows->filter(fn (array $row) => in_array($row['payment']->status_verifikasi, ['pending', 'pending_gateway'], true))->values(),
+            'paymentHistory' => $rows->reject(fn (array $row) => in_array($row['payment']->status_verifikasi, ['pending', 'pending_gateway'], true))->values(),
         ])->layout('layouts.payments', ['title' => 'Verifikasi pembayaran']);
     }
 
@@ -87,10 +127,14 @@ class AdminPaymentReviewPage extends Component
             ->where('status_verifikasi', 'valid')
             ->get()
             ->sum(fn (AcademicRecord $payment) => (int) $payment->jumlah_bayar);
+        $before = ['status_bayar' => $invoice->status_bayar];
         $invoice->status_bayar = $paid >= (int) $invoice->nominal_tagihan
             ? 'lunas'
             : ($paid > 0 ? 'cicilan' : 'belum_lunas');
         $invoice->save();
+        app(AuditLogger::class)->record(request(), 'updated', 'tagihan_kuliah', $invoiceId, $before, [
+            'status_bayar' => $invoice->status_bayar,
+        ]);
     }
 
     private function collection(string $name): AcademicRecord

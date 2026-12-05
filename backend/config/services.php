@@ -35,4 +35,21 @@ return [
         ],
     ],
 
+    'doku' => [
+        'enabled' => (bool) env('PAYMENT_DOKU_ENABLED', false)
+            && (bool) env('DOKU_CLIENT_ID')
+            && (bool) env('DOKU_SECRET_KEY')
+            && (bool) env('DOKU_NOTIFICATION_URL'),
+        'client_id' => env('DOKU_CLIENT_ID'),
+        'secret_key' => env('DOKU_SECRET_KEY'),
+        'notification_url' => env('DOKU_NOTIFICATION_URL'),
+        'return_url' => env('DOKU_RETURN_URL', rtrim((string) env('APP_URL', 'http://127.0.0.1:5173'), '/').'/pembayaran'),
+        'base_url' => 'https://api-sandbox.doku.com',
+        'checkout_host' => 'sandbox.doku.com',
+        'checkout_path' => '/checkout/v1/payment',
+        'status_path' => '/orders/v1/status',
+        'callback_path' => '/api/payments/doku/callback',
+        'timeout' => 15,
+    ],
+
 ];

@@ -6,12 +6,18 @@ import AdminAcademicSetup from './AdminAcademicSetup.jsx'
 import AdminLeaveRequests from './AdminLeaveRequests.jsx'
 import AdminOverview from './AdminOverview.jsx'
 import ProfilePage from '../components/ProfilePage.jsx'
+import AdminReports from './AdminReports.jsx'
+import AdminSupportTickets from './AdminSupportTickets.jsx'
+import AdminAuditLogs from './AdminAuditLogs.jsx'
 
 const sections = [
   { id: 'overview', label: 'Ikhtisar', icon: 'bi-grid-1x2' },
   { id: 'accounts', label: 'Akun pengguna', icon: 'bi-people' },
   { id: 'academic', label: 'Data akademik', icon: 'bi-calendar3' },
   { id: 'leave', label: 'Pengajuan cuti', icon: 'bi-calendar2-minus' },
+  { id: 'reports', label: 'Ekspor laporan', icon: 'bi-file-earmark-spreadsheet' },
+  { id: 'support', label: 'Tiket bantuan', icon: 'bi-chat-square-text' },
+  { id: 'audit', label: 'Audit log', icon: 'bi-journal-text' },
   { id: 'profile', label: 'Profil & Akun', icon: 'bi-person-circle' },
 ]
 
@@ -70,6 +76,9 @@ export default function AdminDashboard({ user, onLogout }) {
       accounts: '/admin/accounts',
       academic: '/admin/academic-data',
       leave: '/admin/leave-requests',
+      reports: '/admin/reports/filters',
+      support: '/admin/support/tickets',
+      audit: '/admin/audit-logs',
     }[section]
 
     api(endpoint)
@@ -124,8 +133,10 @@ export default function AdminDashboard({ user, onLogout }) {
           : item)
         : current))
       setMessage(response.message)
+      return true
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Status akun gagal diperbarui.')
+      return false
     } finally {
       setBusyId(null)
     }
@@ -133,6 +144,11 @@ export default function AdminDashboard({ user, onLogout }) {
 
   async function refreshAcademic() {
     const response = await api('/admin/academic-data')
+    setData(response)
+  }
+
+  async function refreshSupportTickets() {
+    const response = await api('/admin/support/tickets')
     setData(response)
   }
 
@@ -181,9 +197,24 @@ export default function AdminDashboard({ user, onLogout }) {
                   setData((current) => (Array.isArray(current) ? [...current, account] : [account]))
                   setMessage(nextMessage)
                 }}
+                onUpdated={(account, nextMessage) => {
+                  setData((current) => (Array.isArray(current)
+                    ? current.map((item) => String(item.id_user) === String(account.id_user) ? account : item)
+                    : current))
+                  setMessage(nextMessage)
+                }}
               />
             )}
             {section === 'academic' && <AdminAcademicSetup data={data} onRefresh={refreshAcademic} />}
+            {section === 'reports' && <AdminReports data={data} onStatus={(nextError, nextMessage) => {
+              setError(nextError)
+              setMessage(nextMessage)
+            }} />}
+            {section === 'support' && <AdminSupportTickets data={data} onRefresh={refreshSupportTickets} onStatus={(nextError, nextMessage) => {
+              setError(nextError)
+              setMessage(nextMessage)
+            }} />}
+            {section === 'audit' && <AdminAuditLogs data={data} />}
             {section === 'leave' && (
               <AdminLeaveRequests
                 requests={data?.requests ?? []}

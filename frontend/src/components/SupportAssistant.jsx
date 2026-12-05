@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from '../lib/api.js'
 
 const suggestedQuestionsByRole = {
   umum: [
@@ -177,6 +178,13 @@ export default function SupportAssistant({ roleLabel }) {
   const [question, setQuestion] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [followUps, setFollowUps] = useState(suggestedQuestions)
+  const [tickets, setTickets] = useState([])
+  const [ticketFormOpen, setTicketFormOpen] = useState(false)
+  const [ticketForm, setTicketForm] = useState({ kategori: 'akademik', subjek: '', pesan: '' })
+  const [ticketError, setTicketError] = useState('')
+  const [ticketMessage, setTicketMessage] = useState('')
+  const [ticketBusy, setTicketBusy] = useState(false)
+  const hasAccount = roleLabel !== 'Portal akademik'
   const [messages, setMessages] = useState([
     { id: 0, sender: 'assistant', text: `Hai, saya bantuan otomatis SIAKAD untuk ${roleLabel}. Ceritakan saja yang ingin Anda tanyakan—saya coba bantu, ya.` },
   ])
@@ -190,6 +198,41 @@ export default function SupportAssistant({ roleLabel }) {
   useEffect(() => () => {
     if (replyTimer.current) window.clearTimeout(replyTimer.current)
   }, [])
+
+  useEffect(() => {
+    if (!open || !hasAccount) return undefined
+
+    let active = true
+    api('/support/tickets')
+      .then((response) => {
+        if (active) setTickets(response.tickets ?? [])
+      })
+      .catch((reason) => {
+        if (active) setTicketError(reason instanceof Error ? reason.message : 'Riwayat tiket gagal dimuat.')
+      })
+
+    return () => { active = false }
+  }, [open, hasAccount])
+
+  async function submitTicket(event) {
+    event.preventDefault()
+    setTicketBusy(true)
+    setTicketError('')
+    setTicketMessage('')
+    try {
+      const response = await api('/support/tickets', undefined, {
+        method: 'POST',
+        body: JSON.stringify(ticketForm),
+      })
+      setTickets((current) => [response.ticket, ...current])
+      setTicketForm({ kategori: 'akademik', subjek: '', pesan: '' })
+      setTicketMessage(response.message)
+    } catch (reason) {
+      setTicketError(reason instanceof Error ? reason.message : 'Tiket gagal dikirim.')
+    } finally {
+      setTicketBusy(false)
+    }
+  }
 
   function ask(value) {
     const text = value.trim()
@@ -278,6 +321,38 @@ export default function SupportAssistant({ roleLabel }) {
           <a className="support-human-link" href="mailto:akademik@kampus.ac.id?subject=Bantuan%20SIAKAD">
             Butuh bantuan petugas? Hubungi bagian akademik
           </a>
+          {hasAccount && (
+            <div className="support-ticket-section">
+              <button type="button" className="support-human-link border-0 bg-transparent w-100" onClick={() => setTicketFormOpen((current) => !current)}>
+                {ticketFormOpen ? 'Tutup tiket bantuan' : 'Buat tiket atau lihat status'}
+              </button>
+              {ticketError && <p className="text-danger small px-3 mb-2">{ticketError}</p>}
+              {ticketMessage && <p className="text-success small px-3 mb-2">{ticketMessage}</p>}
+              {ticketFormOpen && (
+                <div className="px-3 pb-2">
+                  <form className="d-grid gap-2" onSubmit={submitTicket}>
+                    <select className="form-select form-select-sm" aria-label="Kategori tiket" value={ticketForm.kategori} onChange={(event) => setTicketForm((current) => ({ ...current, kategori: event.target.value }))}>
+                      <option value="akun">Akun</option><option value="akademik">Akademik</option><option value="pembayaran">Pembayaran</option><option value="teknis">Teknis</option><option value="lainnya">Lainnya</option>
+                    </select>
+                    <input className="form-control form-control-sm" aria-label="Subjek tiket" required minLength="4" maxLength="120" placeholder="Subjek" value={ticketForm.subjek} onChange={(event) => setTicketForm((current) => ({ ...current, subjek: event.target.value }))} />
+                    <textarea className="form-control form-control-sm" aria-label="Pesan tiket" required minLength="10" maxLength="2000" rows="2" placeholder="Jelaskan kendala Anda" value={ticketForm.pesan} onChange={(event) => setTicketForm((current) => ({ ...current, pesan: event.target.value }))} />
+                    <button className="btn btn-sm btn-primary" type="submit" disabled={ticketBusy}>{ticketBusy ? 'Mengirim…' : 'Kirim tiket'}</button>
+                  </form>
+                  <div className="mt-2">
+                    <strong className="small">Tiket terbaru</strong>
+                    {tickets.slice(0, 5).map((ticket) => (
+                      <div className="small border-top py-1" key={ticket.id_tiket}>
+                        <span>{ticket.subjek}</span>
+                        <span className="text-muted"> · {ticket.status.replaceAll('_', ' ')}</span>
+                        {(ticket.history ?? []).slice(-1).map((entry) => <div className="text-muted" key={entry.id_riwayat}>{entry.pesan}</div>)}
+                      </div>
+                    ))}
+                    {tickets.length === 0 && <p className="small text-muted mb-0">Belum ada tiket.</p>}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
       <button

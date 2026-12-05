@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\AcademicRecord;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -84,6 +85,11 @@ class LecturerKrsController extends AcademicRecordApiController
             ->first();
         abort_unless($student, 403, 'Pengajuan ini bukan mahasiswa bimbingan Anda.');
         abort_unless($krs->status_persetujuan === 'pending', 409, 'Pengajuan KRS sudah diproses.');
+        $before = [
+            'status_persetujuan' => $krs->status_persetujuan,
+            'catatan_dosen_wali' => $krs->catatan_dosen_wali,
+            'tgl_persetujuan' => $krs->tgl_persetujuan,
+        ];
 
         $comment = trim((string) ($validated['comment'] ?? ''));
         if ($comment === '') {
@@ -96,6 +102,11 @@ class LecturerKrsController extends AcademicRecordApiController
         $krs->catatan_dosen_wali = $comment;
         $krs->tgl_persetujuan = now()->toDateTimeString();
         $krs->save();
+        app(AuditLogger::class)->record($request, 'reviewed', 'krs', $krsId, $before, [
+            'status_persetujuan' => $krs->status_persetujuan,
+            'catatan_dosen_wali' => $krs->catatan_dosen_wali,
+            'tgl_persetujuan' => $krs->tgl_persetujuan,
+        ]);
 
         return response()->json([
             'message' => $validated['decision'] === 'disetujui'

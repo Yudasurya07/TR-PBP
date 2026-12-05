@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api.js'
+import AcademicRecordActions from './AcademicRecordActions.jsx'
 
 const emptyYear = {
   kode_tahun: '',
@@ -71,13 +72,9 @@ export default function AdminAcademicYears({ data, onRefresh, onStatus }) {
                 <td><strong>{year.nama_tahun}</strong><span>{year.kode_tahun}</span></td>
                 <td>{year.semester}</td>
                 <td>{year.tgl_mulai_krs} – {year.tgl_selesai_krs}</td>
-                <td>
-                  <span className={`status-pill ${year.is_aktif ? 'status-aktif' : ''}`}>
-                    {year.is_aktif ? 'Aktif' : 'Arsip'}
-                  </span>
-                </td>
+                <td><span className={`status-pill ${year.is_aktif ? 'status-aktif' : ''}`}>{year.is_arsip ? 'Arsip' : year.is_aktif ? 'Aktif' : 'Nonaktif'}</span></td>
                 <td className="text-end">
-                  {!year.is_aktif && (
+                  {!year.is_aktif && !year.is_arsip && (
                     <button
                       className="btn btn-sm btn-outline-success"
                       type="button"
@@ -87,6 +84,21 @@ export default function AdminAcademicYears({ data, onRefresh, onStatus }) {
                       {busy === String(year.id_tahun_akademik) ? 'Mengaktifkan…' : 'Aktifkan'}
                     </button>
                   )}
+                  <AcademicRecordActions
+                    resource="years"
+                    id={year.id_tahun_akademik}
+                    record={year}
+                    canArchive={!year.is_aktif}
+                    fields={[
+                      { name: 'kode_tahun', label: 'Kode periode', maxLength: 30 },
+                      { name: 'nama_tahun', label: 'Tahun akademik', maxLength: 20 },
+                      { name: 'semester', label: 'Semester', options: ['Ganjil', 'Genap', 'Antara'].map((value) => ({ value, label: value })) },
+                      { name: 'tgl_mulai_krs', label: 'KRS mulai', type: 'date' },
+                      { name: 'tgl_selesai_krs', label: 'KRS selesai', type: 'date' },
+                    ]}
+                    onRefresh={onRefresh}
+                    onStatus={onStatus}
+                  />
                 </td>
               </tr>
             ))}

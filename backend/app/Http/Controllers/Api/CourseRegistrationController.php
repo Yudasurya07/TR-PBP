@@ -56,6 +56,7 @@ class CourseRegistrationController extends AcademicRecordApiController
 
         $classes = $this->collection('kelas_perkuliahan')
             ->where('id_tahun_akademik', $year->id_tahun_akademik)
+            ->where('is_arsip', '!=', true)
             ->whereIn('id_kelas', $validated['class_ids'])
             ->get();
 
@@ -77,6 +78,13 @@ class CourseRegistrationController extends AcademicRecordApiController
         $courses = $this->collection('mata_kuliah')->whereIn('id_matkul', $courseIds)->get();
         if ($courses->count() !== $classes->count()) {
             return response()->json(['message' => 'Data mata kuliah untuk kelas yang dipilih tidak lengkap.'], 422);
+        }
+        if ($courses->contains(fn (AcademicRecord $course) => (bool) $course->is_arsip)) {
+            return response()->json(['message' => 'Mata kuliah yang diarsipkan tidak dapat dipilih.'], 422);
+        }
+        $rooms = $this->collection('ruangan')->whereIn('id_ruangan', $classes->pluck('id_ruangan')->all())->get();
+        if ($rooms->contains(fn (AcademicRecord $room) => (bool) $room->is_arsip)) {
+            return response()->json(['message' => 'Ruangan yang diarsipkan tidak dapat digunakan.'], 422);
         }
         if ($courses->pluck('id_matkul')->unique()->count() !== $courses->count()) {
             return response()->json(['message' => 'Pilih satu kelas untuk setiap mata kuliah.'], 422);
@@ -137,6 +145,7 @@ class CourseRegistrationController extends AcademicRecordApiController
     {
         $classes = $this->collection('kelas_perkuliahan')
             ->where('id_tahun_akademik', $year->id_tahun_akademik)
+            ->where('is_arsip', '!=', true)
             ->orderBy('hari')
             ->orderBy('jam_mulai')
             ->get();
@@ -161,7 +170,11 @@ class CourseRegistrationController extends AcademicRecordApiController
             : [];
         $occupied = array_count_values(array_map('strval', $classIds));
 
-        return $classes->map(function (AcademicRecord $class) use ($courses, $lecturers, $rooms, $occupied) {
+        return $classes->filter(function (AcademicRecord $class) use ($courses, $rooms) {
+            return ! $class->is_arsip
+                && ! $courses->get($class->id_matkul)?->is_arsip
+                && ! $rooms->get($class->id_ruangan)?->is_arsip;
+        })->map(function (AcademicRecord $class) use ($courses, $lecturers, $rooms, $occupied) {
             $course = $courses->get($class->id_matkul);
             $lecturer = $lecturers->get($class->id_dosen);
             $room = $rooms->get($class->id_ruangan);

@@ -28,6 +28,8 @@ php artisan db:seed
 php artisan serve
 ```
 
+Pemulihan kata sandi mengirim tautan sekali pakai yang berlaku 60 menit. Atur `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, kredensial SMTP, dan `MAIL_FROM_ADDRESS` di `backend/.env` untuk mengirim email. Mailer `log`/`array` sengaja tidak mengaktifkan reset karena dapat membocorkan token ke log; jika email belum tersedia, pengguna harus menghubungi petugas akademik. `APP_URL` backend harus menunjuk ke origin frontend agar tautan reset membuka aplikasi.
+
 ### Frontend
 
 Buka terminal baru dari folder proyek:
@@ -57,19 +59,21 @@ Mahasiswa kedua dapat memilih kelas pada menu **Ambil mata kuliah** dan mengirim
 
 ## Pembayaran
 
-Mahasiswa dapat mengajukan pembayaran dan mengunggah bukti di `/pembayaran`. Administrator meninjau bukti dan menyelesaikan status tagihan di `/admin/pembayaran`. Ini alur transfer manual, bukan gateway. Sebelum digunakan, isi `PAYMENT_BANK_NAME`, `PAYMENT_ACCOUNT_NAME`, dan `PAYMENT_ACCOUNT_NUMBER` dengan rekening resmi kampus di `backend/.env`.
+Mahasiswa dapat mengajukan pembayaran dan mengunggah bukti di `/pembayaran`. Administrator meninjau bukti dan menyelesaikan status tagihan di `/admin/pembayaran`. Transfer/VA manual tetap simulasi; sebelum digunakan, isi `PAYMENT_BANK_NAME`, `PAYMENT_ACCOUNT_NAME`, dan `PAYMENT_ACCOUNT_NUMBER` dengan rekening resmi kampus di `backend/.env`.
+
+DOKU Checkout tersedia hanya di sandbox. Untuk mengujinya, masukkan `PAYMENT_DOKU_ENABLED=true`, `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY`, dan `DOKU_NOTIFICATION_URL` di `backend/.env`. URL notifikasi wajib HTTPS dan dapat dijangkau publik dari DOKU; daftarkan URL yang sama di DOKU Back Office. `DOKU_RETURN_URL` dapat diarahkan ke halaman pembayaran. Jangan kirim atau commit kredensial. Aplikasi menggunakan endpoint sandbox tetap (`api-sandbox.doku.com`); endpoint produksi tidak tersedia. Callback bertanda tangan dan pemeriksaan status hanya mengubah status transaksi sandbox. Jangan gunakan untuk transaksi uang sungguhan.
 
 ## Alur administrator
 
-Administrator masuk ke portal untuk melihat periode akademik aktif dan antrean KRS, cuti, serta pembayaran. Di **Data akademik**, admin dapat menambah/mengaktifkan periode dan membuat penawaran kelas; sistem memeriksa bentrok dosen/ruangan dan kapasitas ruangan. Di **Akun pengguna**, admin dapat mengaktifkan atau menonaktifkan akun tanpa menghapus riwayat; akun yang sedang dipakai dan akun administrator aktif terakhir dilindungi. Di **Pengajuan cuti**, admin memberi keputusan dan catatan. Cuti yang disetujui mengubah status mahasiswa menjadi `cuti`. Verifikasi bukti pembayaran tetap tersedia di `/admin/pembayaran`.
+Administrator masuk ke portal untuk melihat periode akademik aktif dan antrean KRS, cuti, serta pembayaran. Di **Data akademik**, admin dapat menambah/mengaktifkan periode dan membuat penawaran kelas; sistem memeriksa bentrok dosen/ruangan dan kapasitas ruangan. Mata kuliah, ruangan, kelas, dan periode yang belum dipakai dapat diedit; data yang sudah dipakai tidak diubah agar riwayat tetap utuh. Data yang tidak lagi dipakai dapat diarsipkan, bukan dihapus. Periode aktif dan kelas yang masih memiliki KRS pending/disetujui tidak dapat diarsipkan. Data arsip tidak tersedia untuk penawaran kelas atau jadwal sidang baru. Di **Akun pengguna**, daftar dapat dicari dan difilter di server serta dipaginasi; admin dapat mengedit kontak, program studi, angkatan, dan dosen wali mahasiswa tanpa mengubah NIM/ID historis, atau mengaktifkan maupun menonaktifkan akun. Akun yang sedang dipakai dan akun administrator aktif terakhir dilindungi. Di **Pengajuan cuti**, admin memberi keputusan dan catatan. Cuti yang disetujui mengubah status mahasiswa menjadi `cuti`. Pengguna yang sudah masuk dapat membuat tiket lewat widget **Bantuan** dan melihat status serta balasan; menu **Tiket bantuan** menjadi antrean tindak lanjut admin. Menu **Ekspor laporan** menyediakan unduhan CSV akun, KRS, cuti, tagihan, dan pembayaran dengan filter periode/role yang sesuai. **Audit log** menyimpan serta menampilkan aktor, waktu, jenis perubahan, dan nilai sebelum/sesudah untuk tindakan penting. Di `/admin/pembayaran`, admin memverifikasi pembayaran manual serta memeriksa status transaksi DOKU sandbox; produksi tidak aktif.
 
 ## Alur dosen
 
-Dosen wali meninjau KRS mahasiswa bimbingan dan memberi keputusan beserta catatan. Di **Kelas dan nilai**, dosen hanya melihat kelas yang diampu; dosen dapat mencatat pertemuan, mengisi atau memperbarui presensi mahasiswa dengan KRS yang disetujui, dan memasukkan komponen serta nilai akhir. Nilai dapat dikunci setelah final; nilai terkunci tidak dapat diubah lewat portal. Skema nilai akhir, huruf, dan bobot mutu mengikuti pedoman program studi dan diisi manual karena ERD tidak menetapkan rumusnya. Di **Bimbingan TA**, dosen pembimbing melihat riwayat konsultasi dan menambahkan catatan serta status revisi/persetujuan.
+Dosen wali meninjau KRS mahasiswa bimbingan dan memberi keputusan beserta catatan. Di **Perwalian**, dosen melihat ringkasan KRS, nilai, presensi, cuti, dan tagihan mahasiswa bimbingan, lalu menyimpan catatan konsultasi beserta status tindak lanjut. Mahasiswa melihat identitas dosen wali dan catatan terbaru di ringkasan portalnya. Di **Kelas dan nilai**, dosen hanya melihat kelas yang diampu; dosen dapat mencatat pertemuan, mengisi atau memperbarui presensi mahasiswa dengan KRS yang disetujui, dan memasukkan komponen serta nilai akhir. Mahasiswa dapat mengajukan koreksi atas presensinya dengan alasan; hanya dosen pengampu kelas terkait yang dapat menyetujui atau menolak, dan persetujuan menyimpan riwayat koreksi. Nilai dapat dikunci setelah final; nilai terkunci tidak dapat diubah lewat portal. Perubahan keputusan KRS/KPRS, nilai, dan presensi juga dicatat pada audit log. Di **Bimbingan TA**, dosen pembimbing melihat riwayat konsultasi dan menambahkan catatan serta status revisi/persetujuan.
 
 ## Collection
 
-`users`, `admin`, `fakultas`, `prodi`, `dosen`, `mahasiswa`, `mata_kuliah`, `tahun_akademik`, `ruangan`, `mengampu`, `pengajuan_cuti`, `krs`, `kelas_perkuliahan`, `pertemuan_kuliah`, `presensi`, `perubahan_krs`, `krs_detail`, `nilai`, `tagihan_kuliah`, `pembayaran`, `tugas_akhir`, `bimbingan_ta`, dan `sidang_yudisium`.
+`users`, `admin`, `fakultas`, `prodi`, `dosen`, `mahasiswa`, `mata_kuliah`, `tahun_akademik`, `ruangan`, `mengampu`, `pengajuan_cuti`, `krs`, `kelas_perkuliahan`, `pertemuan_kuliah`, `presensi`, `koreksi_presensi`, `perubahan_krs`, `krs_detail`, `nilai`, `tagihan_kuliah`, `pembayaran`, `tugas_akhir`, `bimbingan_ta`, `perwalian`, `sidang_yudisium`, `tiket_bantuan`, `riwayat_tiket`, dan `audit_log`.
 
 ## Pemeriksaan
 

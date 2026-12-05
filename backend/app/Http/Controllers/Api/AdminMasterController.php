@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\AcademicRecord;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -26,6 +27,8 @@ class AdminMasterController extends AcademicRecordApiController
             'nip' => ['nullable', 'string', 'max:30'],
             'jabatan' => ['nullable', 'string', 'max:80'],
         ]);
+        $validated['username'] = trim($validated['username']);
+        $validated['email'] = trim($validated['email']);
 
         $users = $this->collection('users');
         abort_if($users->where('username', $validated['username'])->exists(), 422, 'Username sudah digunakan.');
@@ -39,7 +42,27 @@ class AdminMasterController extends AcademicRecordApiController
             );
         }
 
+        if (in_array($validated['role'], ['mahasiswa', 'dosen'], true)) {
+            abort_if(
+                ! $this->collection('prodi')->where('id_prodi', (int) $validated['id_prodi'])->exists(),
+                422,
+                'Program studi yang dipilih tidak ditemukan.',
+            );
+        }
+
+        if ($validated['role'] === 'mahasiswa' && ! empty($validated['id_dosen_wali'])) {
+            abort_if(
+                ! $this->collection('dosen')
+                    ->where('id_dosen', (int) $validated['id_dosen_wali'])
+                    ->where('status_aktif', 'aktif')
+                    ->exists(),
+                422,
+                'Dosen wali yang dipilih tidak ditemukan atau tidak aktif.',
+            );
+        }
+
         $userId = ((int) $users->max('id_user')) + 1;
+        $studentProfile = null;
         $user = $users->create([
             'id_user' => $userId,
             'username' => trim($validated['username']),
@@ -51,7 +74,7 @@ class AdminMasterController extends AcademicRecordApiController
 
         if ($validated['role'] === 'mahasiswa') {
             $students = $this->collection('mahasiswa');
-            $students->create([
+            $studentProfile = $students->create([
                 'id_mahasiswa' => ((int) $students->max('id_mahasiswa')) + 1,
                 'id_user' => $userId,
                 'id_prodi' => (int) ($validated['id_prodi'] ?? 1),
@@ -89,6 +112,12 @@ class AdminMasterController extends AcademicRecordApiController
                 'no_hp' => trim((string) ($validated['no_hp'] ?? '')) ?: null,
             ]);
         }
+        app(AuditLogger::class)->record($request, 'created', 'users', $userId, [], [
+            'role' => $user->role,
+            'username' => $user->username,
+            'email' => $user->email,
+            'nama_lengkap' => trim($validated['nama_lengkap']),
+        ]);
 
         return response()->json([
             'message' => 'Akun pengguna baru berhasil dibuat.',
@@ -99,8 +128,108 @@ class AdminMasterController extends AcademicRecordApiController
                 'role' => $user->role,
                 'is_active' => true,
                 'nama_lengkap' => trim($validated['nama_lengkap']),
+                'student_profile' => $studentProfile ? [
+                    'id_mahasiswa' => $studentProfile->id_mahasiswa,
+                    'id_prodi' => $studentProfile->id_prodi,
+                    'id_dosen_wali' => $studentProfile->id_dosen_wali,
+                    'angkatan' => $studentProfile->angkatan,
+                    'jenis_kelamin' => $studentProfile->jenis_kelamin,
+                    'alamat' => $studentProfile->alamat,
+                    'no_hp' => $studentProfile->no_hp,
+                ] : null,
             ],
         ], 201);
+    }
+
+    public function updateStudentProfile(Request $request, int $userId): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:120'],
+            'no_hp' => ['nullable', 'string', 'max:25'],
+            'alamat' => ['nullable', 'string', 'max:255'],
+            'id_prodi' => ['required', 'integer'],
+            'id_dosen_wali' => ['nullable', 'integer'],
+            'angkatan' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'jenis_kelamin' => ['required', 'in:L,P'],
+        ]);
+        $validated['email'] = trim($validated['email']);
+
+        $user = $this->collection('users')->where('id_user', $userId)->firstOrFail();
+        abort_unless($user->role === 'mahasiswa', 422, 'Hanya profil mahasiswa yang dapat diubah di sini.');
+        $student = $this->collection('mahasiswa')->where('id_user', $userId)->firstOrFail();
+        $before = [
+            'email' => $user->email,
+            'no_hp' => $student->no_hp,
+            'alamat' => $student->alamat,
+            'id_prodi' => $student->id_prodi,
+            'id_dosen_wali' => $student->id_dosen_wali,
+            'angkatan' => $student->angkatan,
+            'jenis_kelamin' => $student->jenis_kelamin,
+        ];
+
+        abort_if(
+            $this->collection('users')->where('email', $validated['email'])->where('id_user', '!=', $userId)->exists(),
+            422,
+            'Email sudah digunakan akun lain.',
+        );
+        abort_if(
+            ! $this->collection('prodi')->where('id_prodi', (int) $validated['id_prodi'])->exists(),
+            422,
+            'Program studi yang dipilih tidak ditemukan.',
+        );
+
+        if (! empty($validated['id_dosen_wali'])) {
+            abort_if(
+                ! $this->collection('dosen')
+                    ->where('id_dosen', (int) $validated['id_dosen_wali'])
+                    ->where('status_aktif', 'aktif')
+                    ->exists(),
+                422,
+                'Dosen wali yang dipilih tidak ditemukan atau tidak aktif.',
+            );
+        }
+
+        $user->email = $validated['email'];
+        $user->save();
+        $student->fill([
+            'id_prodi' => (int) $validated['id_prodi'],
+            'id_dosen_wali' => ! empty($validated['id_dosen_wali']) ? (int) $validated['id_dosen_wali'] : null,
+            'angkatan' => (int) $validated['angkatan'],
+            'jenis_kelamin' => $validated['jenis_kelamin'],
+            'alamat' => trim((string) ($validated['alamat'] ?? '')) ?: null,
+            'no_hp' => trim((string) ($validated['no_hp'] ?? '')) ?: null,
+        ]);
+        $student->save();
+        app(AuditLogger::class)->record($request, 'updated', 'mahasiswa', $student->id_mahasiswa, $before, [
+            'email' => $user->email,
+            'no_hp' => $student->no_hp,
+            'alamat' => $student->alamat,
+            'id_prodi' => $student->id_prodi,
+            'id_dosen_wali' => $student->id_dosen_wali,
+            'angkatan' => $student->angkatan,
+            'jenis_kelamin' => $student->jenis_kelamin,
+        ]);
+
+        return response()->json([
+            'message' => 'Profil mahasiswa berhasil diperbarui.',
+            'account' => [
+                'id_user' => $user->id_user,
+                'username' => $user->username,
+                'email' => $user->email,
+                'role' => $user->role,
+                'is_active' => (bool) $user->is_active,
+                'nama_lengkap' => $student->nama_lengkap,
+                'student_profile' => [
+                    'id_mahasiswa' => $student->id_mahasiswa,
+                    'id_prodi' => $student->id_prodi,
+                    'id_dosen_wali' => $student->id_dosen_wali,
+                    'angkatan' => $student->angkatan,
+                    'jenis_kelamin' => $student->jenis_kelamin,
+                    'alamat' => $student->alamat,
+                    'no_hp' => $student->no_hp,
+                ],
+            ],
+        ]);
     }
 
     public function createCourse(Request $request): JsonResponse
@@ -192,6 +321,7 @@ class AdminMasterController extends AcademicRecordApiController
         ]);
 
         $year = $this->collection('tahun_akademik')->where('id_tahun_akademik', (int) $validated['id_tahun_akademik'])->firstOrFail();
+        abort_if($year->is_arsip, 422, 'Tahun akademik yang diarsipkan tidak dapat menerima tagihan baru.');
         $targetStudents = $validated['target'] === 'all_active'
             ? $this->collection('mahasiswa')->where('status_mahasiswa', 'aktif')->get()
             : collect([$this->collection('mahasiswa')->where('id_mahasiswa', (int) $validated['id_mahasiswa'])->firstOrFail()]);
