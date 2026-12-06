@@ -76,6 +76,7 @@ Route::middleware(EnsureAcademicUser::class)->group(function () {
         Route::post('/courses', [AdminMasterController::class, 'createCourse']);
         Route::post('/rooms', [AdminMasterController::class, 'createRoom']);
         Route::post('/classes', [AdminAcademicController::class, 'createClass']);
+        Route::post('/classes/batch', [AdminAcademicController::class, 'createClassBatch']);
         Route::get('/invoices', [AdminMasterController::class, 'invoices']);
         Route::post('/invoices', [AdminMasterController::class, 'createInvoice']);
         Route::get('/thesis-defenses', [AdminThesisDefenseController::class, 'index']);

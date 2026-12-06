@@ -281,6 +281,111 @@ class AdminAcademicController extends AcademicRecordApiController
         return response()->json(['message' => 'Kelas perkuliahan berhasil ditambahkan.'], 201);
     }
 
+    public function createClassBatch(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id_matkul' => ['required', 'integer'],
+            'id_tahun_akademik' => ['required', 'integer'],
+            'classes' => ['required', 'array', 'min:1', 'max:20'],
+            'classes.*.id_dosen' => ['required', 'integer'],
+            'classes.*.id_ruangan' => ['required', 'integer'],
+            'classes.*.nama_kelas' => ['required', 'string', 'max:10'],
+            'classes.*.hari' => ['required', 'in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu'],
+            'classes.*.jam_mulai' => ['required', 'date_format:H:i'],
+            'classes.*.jam_selesai' => ['required', 'date_format:H:i'],
+            'classes.*.kuota' => ['required', 'integer', 'min:1', 'max:1000'],
+        ]);
+
+        $course = $this->collection('mata_kuliah')->where('id_matkul', $validated['id_matkul'])->firstOrFail();
+        abort_if($course->is_arsip, 422, 'Mata kuliah yang diarsipkan tidak dapat ditawarkan.');
+        $year = $this->collection('tahun_akademik')->where('id_tahun_akademik', $validated['id_tahun_akademik'])->firstOrFail();
+        abort_if($year->is_arsip, 422, 'Tahun akademik yang diarsipkan tidak dapat digunakan.');
+
+        $rows = collect($validated['classes'])->map(fn (array $row) => [
+            ...$row,
+            'id_dosen' => (int) $row['id_dosen'],
+            'id_ruangan' => (int) $row['id_ruangan'],
+            'nama_kelas' => trim($row['nama_kelas']),
+            'kuota' => (int) $row['kuota'],
+        ])->values();
+        abort_if($rows->contains(fn (array $row) => $row['nama_kelas'] === ''), 422, 'Nama kelas wajib diisi.');
+        $lecturers = $this->collection('dosen')
+            ->whereIn('id_dosen', $rows->pluck('id_dosen')->unique()->all())
+            ->get()
+            ->keyBy('id_dosen');
+        $rooms = $this->collection('ruangan')
+            ->whereIn('id_ruangan', $rows->pluck('id_ruangan')->unique()->all())
+            ->get()
+            ->keyBy('id_ruangan');
+
+        foreach ($rows as $row) {
+            $lecturer = $lecturers->get($row['id_dosen']);
+            abort_unless($lecturer && $lecturer->status_aktif === 'aktif', 422, 'Pilih dosen pengampu yang aktif.');
+            $room = $rooms->get($row['id_ruangan']);
+            abort_unless($room && ! $room->is_arsip, 422, 'Pilih ruangan yang aktif.');
+            abort_if($row['kuota'] > (int) $room->kapasitas, 422, 'Kuota kelas melebihi kapasitas ruangan.');
+            abort_if($row['jam_selesai'] <= $row['jam_mulai'], 422, 'Jam selesai harus setelah jam mulai.');
+        }
+
+        $existingClasses = $this->collection('kelas_perkuliahan')
+            ->where('id_tahun_akademik', $year->id_tahun_akademik)
+            ->get();
+        $classNames = [];
+        $overlaps = static fn (array $left, array $right): bool => $left['hari'] === $right['hari']
+            && $left['jam_mulai'] < $right['jam_selesai']
+            && $left['jam_selesai'] > $right['jam_mulai']
+            && ($left['id_dosen'] === $right['id_dosen'] || $left['id_ruangan'] === $right['id_ruangan']);
+
+        foreach ($rows as $index => $row) {
+            $normalizedName = mb_strtolower($row['nama_kelas']);
+            abort_if(
+                in_array($normalizedName, $classNames, true)
+                    || $existingClasses->contains(fn (AcademicRecord $class) => (int) $class->id_matkul === (int) $course->id_matkul
+                        && mb_strtolower((string) $class->nama_kelas) === $normalizedName),
+                409,
+                "Nama kelas {$row['nama_kelas']} untuk mata kuliah dan tahun akademik tersebut sudah digunakan.",
+            );
+            $classNames[] = $normalizedName;
+
+            $conflict = $existingClasses
+                ->filter(fn (AcademicRecord $class) => ! $class->is_arsip)
+                ->map(fn (AcademicRecord $class) => [
+                    'id_dosen' => (int) $class->id_dosen,
+                    'id_ruangan' => (int) $class->id_ruangan,
+                    'hari' => $class->hari,
+                    'jam_mulai' => $class->jam_mulai,
+                    'jam_selesai' => $class->jam_selesai,
+                ])
+                ->merge($rows->take($index))
+                ->first(fn (array $other) => $overlaps($row, $other));
+            abort_if($conflict, 409, 'Jadwal dosen atau ruangan bertabrakan dengan kelas lain dalam penawaran ini.');
+        }
+
+        $classes = $this->collection('kelas_perkuliahan');
+        $nextId = ((int) $classes->max('id_kelas')) + 1;
+        $created = [];
+        foreach ($rows as $index => $row) {
+            $created[] = $classes->create([
+                'id_kelas' => $nextId + $index,
+                'id_matkul' => (int) $course->id_matkul,
+                'id_dosen' => $row['id_dosen'],
+                'id_tahun_akademik' => (int) $year->id_tahun_akademik,
+                'id_ruangan' => $row['id_ruangan'],
+                'nama_kelas' => $row['nama_kelas'],
+                'hari' => $row['hari'],
+                'jam_mulai' => $row['jam_mulai'],
+                'jam_selesai' => $row['jam_selesai'],
+                'kuota' => $row['kuota'],
+            ]);
+        }
+
+        return response()->json([
+            'message' => count($created).' kelas berhasil ditambahkan untuk '.$course->nama_matkul.'.',
+            'created_count' => count($created),
+            'classes' => $created,
+        ], 201);
+    }
+
     private function academicResource(string $resource): array
     {
         return match ($resource) {

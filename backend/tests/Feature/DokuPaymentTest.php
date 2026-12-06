@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 class DokuPaymentTest extends TestCase
 {
-    public function test_checkout_uses_signed_sandbox_request_and_callback_is_idempotent(): void
+    public function test_checkout_uses_configured_signed_endpoint_and_callback_is_idempotent(): void
     {
         $studentUser = (new User)->where('role', 'mahasiswa')->where('is_active', true)->first();
         $this->assertNotNull($studentUser);
@@ -24,7 +24,7 @@ class DokuPaymentTest extends TestCase
         $payments = (new AcademicRecord)->setTable('pembayaran');
         $invoiceId = ((int) $invoices->max('id_tagihan')) + 1;
         $reference = sprintf('SIAKAD-%d-%d', $invoiceId, ((int) $payments->max('id_pembayaran')) + 1);
-        $this->configureDoku();
+        $this->configureDoku('https://api.doku.com', 'checkout.doku.com');
         $invoices->create([
             'id_tagihan' => $invoiceId,
             'id_mahasiswa' => $student->id_mahasiswa,
@@ -35,7 +35,7 @@ class DokuPaymentTest extends TestCase
         ]);
 
         Http::fake(function (ClientRequest $request) use ($reference) {
-            $this->assertSame('https://api-sandbox.doku.com/checkout/v1/payment', $request->url());
+            $this->assertSame('https://api.doku.com/checkout/v1/payment', $request->url());
             $this->assertSame($reference, data_get(json_decode($request->body(), true), 'order.invoice_number'));
             $this->assertSame(
                 $this->requestSignature(
@@ -52,14 +52,14 @@ class DokuPaymentTest extends TestCase
                 'message' => ['SUCCESS'],
                 'response' => [
                     'order' => ['invoice_number' => $reference, 'amount' => '1000', 'session_id' => 'session-1'],
-                    'payment' => ['url' => 'https://sandbox.doku.com/checkout-link-v2/session-1', 'expired_date' => '20261231120000'],
+                    'payment' => ['url' => 'https://checkout.doku.com/checkout-link-v2/session-1', 'expired_date' => '20261231120000'],
                 ],
             ], $request->header('Request-Id')[0], '/checkout/v1/payment');
         });
 
         try {
             $url = app(DokuCheckoutService::class)->start($student, $invoices->where('id_tagihan', $invoiceId)->first(), 1000);
-            $this->assertSame('https://sandbox.doku.com/checkout-link-v2/session-1', $url);
+            $this->assertSame('https://checkout.doku.com/checkout-link-v2/session-1', $url);
             $payment = $payments->where('gateway_reference', $reference)->first();
             $this->assertNotNull($payment);
             $this->assertSame('pending_gateway', $payment->status_verifikasi);
@@ -200,7 +200,7 @@ class DokuPaymentTest extends TestCase
         }
     }
 
-    private function configureDoku(): void
+    private function configureDoku(string $baseUrl = 'https://api-sandbox.doku.com', string $checkoutHost = 'sandbox.doku.com'): void
     {
         config([
             'services.doku.enabled' => true,
@@ -208,8 +208,8 @@ class DokuPaymentTest extends TestCase
             'services.doku.secret_key' => 'test-secret',
             'services.doku.notification_url' => 'https://siakad.example.test/api/payments/doku/callback',
             'services.doku.return_url' => 'https://siakad.example.test/pembayaran',
-            'services.doku.base_url' => 'https://api-sandbox.doku.com',
-            'services.doku.checkout_host' => 'sandbox.doku.com',
+            'services.doku.base_url' => $baseUrl,
+            'services.doku.checkout_host' => $checkoutHost,
             'services.doku.checkout_path' => '/checkout/v1/payment',
             'services.doku.status_path' => '/orders/v1/status',
             'services.doku.timeout' => 5,

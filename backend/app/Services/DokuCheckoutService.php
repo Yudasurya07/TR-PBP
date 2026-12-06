@@ -235,9 +235,11 @@ class DokuCheckoutService
     {
         $parts = parse_url($url);
         abort_unless(
-            ($parts['scheme'] ?? null) === 'https' && ($parts['host'] ?? null) === config('services.doku.checkout_host'),
+            ($parts['scheme'] ?? null) === 'https'
+                && isset($parts['host'])
+                && strcasecmp($parts['host'], (string) config('services.doku.checkout_host')) === 0,
             502,
-            'URL checkout DOKU bukan alamat sandbox yang tepercaya.',
+            'URL checkout DOKU bukan host tepercaya yang dikonfigurasi.',
         );
 
         return $url;
@@ -246,7 +248,29 @@ class DokuCheckoutService
     private function ensureEnabled(): void
     {
         if (! config('services.doku.enabled')) {
-            throw new DokuGatewayException('DOKU Sandbox belum dikonfigurasi. Pembayaran simulasi/manual tetap tersedia.');
+            throw new DokuGatewayException('DOKU Checkout belum dikonfigurasi. Pembayaran simulasi/manual tetap tersedia.');
+        }
+
+        $apiUrl = parse_url((string) config('services.doku.base_url'));
+        $notificationUrl = parse_url((string) config('services.doku.notification_url'));
+        if (
+            ! is_array($apiUrl)
+            || ($apiUrl['scheme'] ?? null) !== 'https'
+            || empty($apiUrl['host'])
+            || isset($apiUrl['user'])
+            || isset($apiUrl['pass'])
+            || ! in_array($apiUrl['path'] ?? '', ['', '/'], true)
+            || isset($apiUrl['query'])
+            || isset($apiUrl['fragment'])
+            || empty(config('services.doku.checkout_host'))
+            || ! is_array($notificationUrl)
+            || ($notificationUrl['scheme'] ?? null) !== 'https'
+            || empty($notificationUrl['host'])
+            || ($notificationUrl['path'] ?? null) !== config('services.doku.callback_path')
+            || isset($notificationUrl['query'])
+            || isset($notificationUrl['fragment'])
+        ) {
+            throw new DokuGatewayException('Endpoint API, host checkout, dan URL callback DOKU harus dikonfigurasi dengan aman.');
         }
     }
 
