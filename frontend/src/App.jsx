@@ -5,6 +5,7 @@ import { api, readQueryParam, syncQueryParam } from './lib/api'
 import {
   AttendancePage,
   BillingPage,
+  ClassmatesPage,
   CoursesPage,
   EmptyState,
   FinalProjectPage,
@@ -22,6 +23,7 @@ import ProfilePage from './components/ProfilePage.jsx'
 const navigation = [
   { id: 'overview', title: 'Ringkasan', icon: 'bi-grid-1x2' },
   { id: 'courses', title: 'Perkuliahan', icon: 'bi-journal-bookmark' },
+  { id: 'classmates', title: 'Teman sekelas', icon: 'bi-people' },
   { id: 'course-registration', title: 'Ambil mata kuliah', icon: 'bi-pencil-square' },
   { id: 'grades', title: 'Nilai', icon: 'bi-bar-chart' },
   { id: 'attendance', title: 'Presensi', icon: 'bi-calendar2-check' },
@@ -34,6 +36,7 @@ const navigation = [
 const pageTitles = {
   overview: 'Ringkasan akademik',
   courses: 'Perkuliahan',
+  classmates: 'Teman sekelas',
   'course-registration': 'Ambil mata kuliah',
   grades: 'Hasil studi',
   attendance: 'Rekap presensi',
@@ -361,6 +364,9 @@ function App() {
               )}
               {visitedPages.has('courses') && (
                 <div hidden={activePage !== 'courses'}><CoursesPage dashboard={dashboard} /></div>
+              )}
+              {visitedPages.has('classmates') && (
+                <div hidden={activePage !== 'classmates'}><ClassmatesPage /></div>
               )}
               {visitedPages.has('course-registration') && (
                 <div hidden={activePage !== 'course-registration'}>

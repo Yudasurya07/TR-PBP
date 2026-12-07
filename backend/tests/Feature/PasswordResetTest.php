@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\PasswordResetMail;
 use App\Models\AcademicRecord;
 use App\Models\User;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -12,6 +13,13 @@ use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutMiddleware(ThrottleRequests::class);
+    }
+
     public function test_reset_link_is_sent_and_token_can_only_be_used_once(): void
     {
         Mail::fake();

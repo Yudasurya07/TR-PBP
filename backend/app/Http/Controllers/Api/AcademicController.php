@@ -26,35 +26,71 @@ class AcademicController extends AcademicRecordApiController
             $student = $this->collection('mahasiswa')->where('id_user', $user->id_user)->first();
             abort_unless($student, 404, 'Profil mahasiswa belum tersedia.');
             $studentId = $student->id_mahasiswa;
-            $studentKrsIds = $this->collection('krs')->where('id_mahasiswa', $studentId)->pluck('id_krs')->all();
-            $studentDetailIds = $studentKrsIds
-                ? $this->collection('krs_detail')->whereIn('id_krs', $studentKrsIds)->pluck('id_krs_detail')->all()
-                : [];
-            $studentClassIds = $studentKrsIds
-                ? $this->collection('krs_detail')->whereIn('id_krs', $studentKrsIds)->pluck('id_kelas')->all()
-                : [];
-            $studentInvoiceIds = $this->collection('tagihan_kuliah')
-                ->where('id_mahasiswa', $studentId)->pluck('id_tagihan')->all();
-            $studentProjectIds = $this->collection('tugas_akhir')
-                ->where('id_mahasiswa', $studentId)->pluck('id_tugas_akhir')->all();
+            switch ($resource) {
+                case 'users':
+                case 'mahasiswa':
+                case 'admin':
+                    $query->where('id_user', $user->id_user);
+                    break;
+                case 'krs':
+                case 'presensi':
+                case 'tagihan_kuliah':
+                case 'pengajuan_cuti':
+                case 'tugas_akhir':
+                    $query->where('id_mahasiswa', $studentId);
+                    break;
+                case 'krs_detail':
+                case 'perubahan_krs':
+                case 'nilai':
+                case 'kelas_perkuliahan':
+                case 'pertemuan_kuliah':
+                    $studentKrsIds = $this->collection('krs')
+                        ->where('id_mahasiswa', $studentId)
+                        ->pluck('id_krs')
+                        ->all();
 
-            match ($resource) {
-                'users' => $query->where('id_user', $user->id_user),
-                'mahasiswa', 'admin' => $query->where('id_user', $user->id_user),
-                'krs' => $query->where('id_mahasiswa', $studentId),
-                'krs_detail', 'perubahan_krs' => $query->whereIn('id_krs', $studentKrsIds),
-                'nilai' => $query->whereIn('id_krs_detail', $studentDetailIds),
-                'presensi' => $query->where('id_mahasiswa', $studentId),
-                'kelas_perkuliahan' => $query->whereIn('id_kelas', $studentClassIds),
-                'pertemuan_kuliah' => $query->whereIn('id_kelas', $studentClassIds),
-                'tagihan_kuliah' => $query->where('id_mahasiswa', $studentId),
-                'pembayaran' => $query->whereIn('id_tagihan', $studentInvoiceIds),
-                'pengajuan_cuti' => $query->where('id_mahasiswa', $studentId),
-                'tugas_akhir' => $query->where('id_mahasiswa', $studentId),
-                'bimbingan_ta', 'sidang_yudisium' => $query->whereIn('id_tugas_akhir', $studentProjectIds),
-                'fakultas', 'prodi', 'dosen', 'mata_kuliah', 'tahun_akademik', 'ruangan', 'mengampu' => $query,
-                default => abort(403, 'Anda tidak memiliki akses ke data ini.'),
-            };
+                    if ($resource === 'krs_detail' || $resource === 'perubahan_krs') {
+                        $query->whereIn('id_krs', $studentKrsIds);
+                    } else {
+                        $details = $studentKrsIds
+                            ? $this->collection('krs_detail')->whereIn('id_krs', $studentKrsIds)
+                            : null;
+
+                        if ($resource === 'nilai') {
+                            $detailIds = $details?->pluck('id_krs_detail')->all() ?? [];
+                            $query->whereIn('id_krs_detail', $detailIds);
+                        } else {
+                            $classIds = $details?->pluck('id_kelas')->all() ?? [];
+                            $query->whereIn('id_kelas', $classIds);
+                        }
+                    }
+                    break;
+                case 'pembayaran':
+                    $invoiceIds = $this->collection('tagihan_kuliah')
+                        ->where('id_mahasiswa', $studentId)
+                        ->pluck('id_tagihan')
+                        ->all();
+                    $query->whereIn('id_tagihan', $invoiceIds);
+                    break;
+                case 'bimbingan_ta':
+                case 'sidang_yudisium':
+                    $projectIds = $this->collection('tugas_akhir')
+                        ->where('id_mahasiswa', $studentId)
+                        ->pluck('id_tugas_akhir')
+                        ->all();
+                    $query->whereIn('id_tugas_akhir', $projectIds);
+                    break;
+                case 'fakultas':
+                case 'prodi':
+                case 'dosen':
+                case 'mata_kuliah':
+                case 'tahun_akademik':
+                case 'ruangan':
+                case 'mengampu':
+                    break;
+                default:
+                    abort(403, 'Anda tidak memiliki akses ke data ini.');
+            }
         } elseif ($user->role !== 'admin') {
             return response()->json(['message' => 'Anda tidak memiliki akses ke data ini.'], 403);
         }

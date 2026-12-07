@@ -809,3 +809,49 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   .support-panel { width: min(360px, calc(100vw - 26px)); height: min(500px, calc(100vh - 95px)); }
   .support-launcher { min-height: 42px; }
 }
+.page-container > div:not([hidden]) { animation: page-enter .2s ease-out both; }
+.panel, .stat-card, .course-card, .project-card {
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+@media (hover: hover) {
+  .panel:hover, .stat-card:hover, .course-card:hover, .project-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 5px 16px rgba(30, 55, 43, .06);
+  }
+}
+.nav-item, .quicknav-pill, .dashboard-back, .icon-button, .support-launcher, .support-suggestions button, .logout-button {
+  transition: transform .15s ease, color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.nav-item:active, .quicknav-pill:active, .dashboard-back:active, .icon-button:active,
+.support-launcher:active, .support-suggestions button:active, .logout-button:active {
+  transform: translateY(1px);
+}
+@keyframes page-enter {
+  from { opacity: .8; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+.classmates-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.classmates-card { align-self: start; }
+.classmates-card .panel-heading { align-items: center; }
+.classmates-list li {
+  display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #f0f2f1;
+}
+.classmates-avatar {
+  display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; border-radius: 50%;
+  color: var(--green-dark); background: var(--green-light); font-size: 11px; font-weight: 650;
+}
+.classmates-identity { display: grid; flex: 1; gap: 2px; }
+.classmates-identity strong { color: #46564d; font-size: 10px; font-weight: 620; }
+.classmates-identity small { color: #98a39c; font-size: 9px; }
+.classmates-self { color: var(--green); font-size: 9px; font-weight: 650; }
+@media (max-width: 820px) {
+  .classmates-grid { grid-template-columns: 1fr; }
+}

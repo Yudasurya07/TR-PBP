@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\LecturerThesisController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\StudentClassmatesController;
 use App\Http\Controllers\Api\StudentDashboardController;
 use App\Http\Controllers\Api\StudentLeaveRequestController;
 use App\Http\Controllers\Api\StudentThesisController;
@@ -44,6 +45,7 @@ Route::middleware(EnsureAcademicUser::class)->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update']);
     Route::put('/profile/password', [ProfileController::class, 'updatePassword']);
     Route::get('/dashboard', StudentDashboardController::class);
+    Route::get('/classmates', StudentClassmatesController::class);
     Route::get('/transcript', [StudentTranscriptController::class, 'index']);
     Route::get('/krs/options', [CourseRegistrationController::class, 'options']);
     Route::get('/krs/review', [LecturerKrsController::class, 'pending']);

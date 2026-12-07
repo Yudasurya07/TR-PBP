@@ -65,7 +65,7 @@ function ScheduleCard({ schedule }) {
   )
 }
 
-export function OverviewPage({ dashboard, outstanding, canRegisterCourses, onNavigate }) {
+export function OverviewPage({ dashboard, outstanding, pageDataStatus, canRegisterCourses, onNavigate }) {
   const student = dashboard.student
   const [hour] = useState(() => new Date().getHours())
   const greeting = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam'
@@ -126,7 +126,14 @@ export function OverviewPage({ dashboard, outstanding, canRegisterCourses, onNav
         <StatCard icon="bi-journal-bookmark" label="Mata kuliah" value={String(dashboard.stats.course_count)} detail={`${dashboard.stats.total_sks} SKS semester ini`} tone="blue" onClick={() => onNavigate('courses')} />
         <StatCard icon="bi-award" label="Indeks prestasi" value={dashboard.stats.gpa?.toFixed(2) || '—'} detail="Berdasarkan nilai yang tersedia" tone="green" onClick={() => onNavigate('grades')} />
         <StatCard icon="bi-calendar2-check" label="Kehadiran" value={`${dashboard.stats.attendance_rate}%`} detail={`${dashboard.attendance.length} pertemuan tercatat`} tone="amber" onClick={() => onNavigate('attendance')} />
-        <StatCard icon="bi-wallet2" label="Tagihan tersisa" value={currency(outstanding)} detail={dashboard.invoice?.no_invoice || 'Tidak ada tagihan'} tone="rose" onClick={() => onNavigate('billing')} />
+        <StatCard
+          icon="bi-wallet2"
+          label="Tagihan tersisa"
+          value={outstanding === null ? (pageDataStatus === 'error' ? 'Gagal dimuat' : 'Memuat…') : currency(outstanding)}
+          detail={dashboard.invoice?.no_invoice || 'Tidak ada tagihan'}
+          tone="rose"
+          onClick={() => onNavigate('billing')}
+        />
       </div>
 
       <div className="content-grid">
@@ -149,8 +156,12 @@ export function OverviewPage({ dashboard, outstanding, canRegisterCourses, onNav
           <button className="attention-item" type="button" onClick={() => onNavigate('billing')}>
             <div className="attention-icon attention-amber"><i className="bi bi-receipt" /></div>
             <div className="attention-copy">
-              <strong>{outstanding > 0 ? 'Sisa tagihan kuliah' : 'Tagihan kuliah'}</strong>
-              <span>{outstanding > 0 ? currency(outstanding) : 'Tidak ada tagihan tertunda'}</span>
+              <strong>{outstanding === null ? 'Tagihan kuliah' : outstanding > 0 ? 'Sisa tagihan kuliah' : 'Tagihan kuliah'}</strong>
+              <span>
+                {outstanding === null
+                  ? pageDataStatus === 'error' ? 'Riwayat pembayaran gagal dimuat' : 'Memuat riwayat pembayaran…'
+                  : outstanding > 0 ? currency(outstanding) : 'Tidak ada tagihan tertunda'}
+              </span>
             </div>
             <i className="bi bi-chevron-right attention-arrow" />
           </button>
@@ -393,6 +404,66 @@ export function CoursesPage({ dashboard }) {
             </div>
           )}
         </section>
+      )}
+    </section>
+  )
+}
+
+export function ClassmatesPage() {
+  const [classes, setClasses] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    api('/classmates')
+      .then((response) => {
+        if (active) setClasses(response.classes ?? [])
+      })
+      .catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Daftar teman sekelas gagal dimuat.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => { active = false }
+  }, [])
+
+  return (
+    <section>
+      <PageHeading title="Teman sekelas" subtitle="Lihat peserta yang terdaftar pada kelas yang sama dengan Anda." />
+      {error && <div className="alert alert-warning" role="alert">{error}</div>}
+      {loading ? (
+        <div className="loading-panel"><div className="spinner-border text-primary" role="status" /><span>Memuat daftar teman sekelas…</span></div>
+      ) : classes.length ? (
+        <div className="classmates-grid">
+          {classes.map((classroom) => (
+            <section className="panel classmates-card" key={classroom.id_kelas}>
+              <div className="panel-heading">
+                <div>
+                  <h2>{classroom.nama_matkul}</h2>
+                  <p>{classroom.kode_matkul} · Kelas {classroom.nama_kelas} · {classroom.hari}, {classroom.jam_mulai}–{classroom.jam_selesai}</p>
+                </div>
+                <span className="status-pill">{classroom.participants_count} peserta</span>
+              </div>
+              <ul className="classmates-list list-unstyled mb-0">
+                {classroom.participants.map((participant) => (
+                  <li key={participant.nim}>
+                    <span className="classmates-avatar">{participant.nama_lengkap.charAt(0)}</span>
+                    <span className="classmates-identity">
+                      <strong>{participant.nama_lengkap}</strong>
+                      <small>{participant.nim}</small>
+                    </span>
+                    {participant.is_me && <span className="classmates-self">Anda</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <EmptyState title="Belum ada kelas disetujui" detail="Daftar peserta akan muncul setelah KRS semester aktif disetujui." />
       )}
     </section>
   )
@@ -720,14 +791,18 @@ export function AttendancePage({ dashboard }) {
   )
 }
 
-export function BillingPage({ dashboard, payments, outstanding }) {
+export function BillingPage({ dashboard, payments, outstanding, pageDataStatus }) {
   return (
     <section>
       <PageHeading title="Keuangan" subtitle="Informasi tagihan dan riwayat pembayaran kuliah." />
       <div className="billing-summary">
         <div className="billing-total">
           <span>Sisa tagihan</span>
-          <strong>{currency(outstanding)}</strong>
+          <strong>
+            {outstanding === null
+              ? pageDataStatus === 'error' ? 'Gagal dimuat' : 'Memuat…'
+              : currency(outstanding)}
+          </strong>
           <span>{dashboard.invoice?.no_invoice || 'Tidak ada invoice aktif'}</span>
           {dashboard.invoice && outstanding > 0 && (
             <a className="payment-action" href="/pembayaran">Lanjutkan pembayaran <i className="bi bi-arrow-up-right" /></a>
@@ -745,7 +820,11 @@ export function BillingPage({ dashboard, payments, outstanding }) {
       </div>
       <div className="panel table-panel">
         <div className="panel-heading"><div><h2>Riwayat pembayaran</h2><p>Pembayaran yang tercatat pada akun Anda.</p></div></div>
-        {payments.length ? (
+        {pageDataStatus === 'loading' ? (
+          <div className="loading-panel"><div className="spinner-border text-primary" role="status" /><span>Memuat riwayat pembayaran…</span></div>
+        ) : pageDataStatus === 'error' ? (
+          <div className="alert alert-warning mb-0" role="alert">Riwayat pembayaran gagal dimuat.</div>
+        ) : payments.length ? (
           <div className="table-responsive">
             <table className="table academic-table align-middle mb-0">
               <thead><tr><th>TANGGAL</th><th>INVOICE</th><th>METODE</th><th>JUMLAH</th><th>STATUS</th></tr></thead>

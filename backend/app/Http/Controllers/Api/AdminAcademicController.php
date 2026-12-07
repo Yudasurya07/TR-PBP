@@ -330,6 +330,16 @@ class AdminAcademicController extends AcademicRecordApiController
         $existingClasses = $this->collection('kelas_perkuliahan')
             ->where('id_tahun_akademik', $year->id_tahun_akademik)
             ->get();
+        $existingSchedules = collect($existingClasses
+            ->filter(fn (AcademicRecord $class) => ! $class->is_arsip)
+            ->map(fn (AcademicRecord $class) => [
+                'id_dosen' => (int) $class->id_dosen,
+                'id_ruangan' => (int) $class->id_ruangan,
+                'hari' => $class->hari,
+                'jam_mulai' => $class->jam_mulai,
+                'jam_selesai' => $class->jam_selesai,
+            ])
+            ->all());
         $classNames = [];
         $overlaps = static fn (array $left, array $right): bool => $left['hari'] === $right['hari']
             && $left['jam_mulai'] < $right['jam_selesai']
@@ -347,15 +357,7 @@ class AdminAcademicController extends AcademicRecordApiController
             );
             $classNames[] = $normalizedName;
 
-            $conflict = $existingClasses
-                ->filter(fn (AcademicRecord $class) => ! $class->is_arsip)
-                ->map(fn (AcademicRecord $class) => [
-                    'id_dosen' => (int) $class->id_dosen,
-                    'id_ruangan' => (int) $class->id_ruangan,
-                    'hari' => $class->hari,
-                    'jam_mulai' => $class->jam_mulai,
-                    'jam_selesai' => $class->jam_selesai,
-                ])
+            $conflict = $existingSchedules
                 ->merge($rows->take($index))
                 ->first(fn (array $other) => $overlaps($row, $other));
             abort_if($conflict, 409, 'Jadwal dosen atau ruangan bertabrakan dengan kelas lain dalam penawaran ini.');

@@ -6,6 +6,7 @@ use App\Models\AcademicRecord;
 use App\Models\User;
 use Dompdf\Dompdf;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class ExtendedFeaturesTest extends TestCase
@@ -35,6 +36,124 @@ class ExtendedFeaturesTest extends TestCase
             ->getJson('/api/profile')
             ->assertOk()
             ->assertJsonPath('user.id_user', $studentUser->id_user);
+
+        $this->withToken($token)
+            ->getJson('/api/records/pembayaran')
+            ->assertOk()
+            ->assertJsonIsArray();
+
+        $this->withToken($token)
+            ->getJson('/api/records/bimbingan_ta')
+            ->assertOk()
+            ->assertJsonIsArray();
+    }
+
+    public function test_student_can_view_basic_identities_of_participants_in_approved_classes(): void
+    {
+        $studentUser = (new User)->where('username', '2310101001')->first();
+        $student = $studentUser
+            ? (new AcademicRecord)->setTable('mahasiswa')->where('id_user', $studentUser->id_user)->first()
+            : null;
+        $this->assertNotNull($studentUser);
+        $this->assertNotNull($student);
+
+        $years = (new AcademicRecord)->setTable('tahun_akademik');
+        $registrations = (new AcademicRecord)->setTable('krs');
+        $details = (new AcademicRecord)->setTable('krs_detail');
+        $students = (new AcademicRecord)->setTable('mahasiswa');
+        $users = new User;
+        $year = $years->where('is_aktif', true)->first();
+        $studentRegistration = $registrations
+            ->where('id_mahasiswa', $student->id_mahasiswa)
+            ->where('id_tahun_akademik', $year?->id_tahun_akademik)
+            ->where('status_persetujuan', 'disetujui')
+            ->first();
+        $ownDetail = $studentRegistration
+            ? $details->where('id_krs', $studentRegistration->id_krs)->first()
+            : null;
+        $this->assertNotNull($year);
+        $this->assertNotNull($studentRegistration);
+        $this->assertNotNull($ownDetail);
+
+        $userId = ((int) $users->max('id_user')) + 1;
+        $studentId = ((int) $students->max('id_mahasiswa')) + 1;
+        $registrationId = ((int) $registrations->max('id_krs')) + 1;
+        $detailId = ((int) $details->max('id_krs_detail')) + 1;
+        $username = 'classmate-test-'.$userId;
+
+        try {
+            $users->create([
+                'id_user' => $userId,
+                'username' => $username,
+                'email' => $username.'@example.invalid',
+                'password_hash' => Hash::make('TestPassword123!'),
+                'role' => 'mahasiswa',
+                'is_active' => true,
+            ]);
+            $students->create([
+                'id_mahasiswa' => $studentId,
+                'id_user' => $userId,
+                'id_prodi' => $student->id_prodi,
+                'id_dosen_wali' => $student->id_dosen_wali,
+                'nim' => 'T'.$studentId,
+                'nama_lengkap' => 'Teman Sekelas Uji',
+                'angkatan' => 2026,
+                'status_mahasiswa' => 'aktif',
+            ]);
+            $registrations->create([
+                'id_krs' => $registrationId,
+                'id_mahasiswa' => $studentId,
+                'id_tahun_akademik' => $year->id_tahun_akademik,
+                'status_persetujuan' => 'disetujui',
+            ]);
+            $details->create([
+                'id_krs_detail' => $detailId,
+                'id_krs' => $registrationId,
+                'id_kelas' => $ownDetail->id_kelas,
+                'status_ambil' => 'baru',
+            ]);
+
+            $response = $this->withToken($this->tokenFor($studentUser))
+                ->getJson('/api/classmates')
+                ->assertOk()
+                ->assertJsonStructure([
+                    'classes' => [[
+                        'id_kelas',
+                        'kode_matkul',
+                        'nama_matkul',
+                        'nama_kelas',
+                        'hari',
+                        'jam_mulai',
+                        'jam_selesai',
+                        'participants_count',
+                        'participants' => [['nim', 'nama_lengkap', 'is_me']],
+                    ]],
+                ]);
+
+            $classes = $response->json('classes');
+            $participants = collect($classes)->flatMap(fn (array $class) => $class['participants']);
+            $this->assertTrue($participants->contains(fn (array $participant) => $participant['nim'] === $student->nim && $participant['is_me']));
+            $this->assertTrue($participants->contains(fn (array $participant) => $participant['nim'] === 'T'.$studentId && ! $participant['is_me']));
+
+            foreach ($participants as $participant) {
+                $this->assertEqualsCanonicalizing(['nim', 'nama_lengkap', 'is_me'], array_keys($participant));
+            }
+        } finally {
+            $details->where('id_krs_detail', $detailId)->delete();
+            $registrations->where('id_krs', $registrationId)->delete();
+            $students->where('id_mahasiswa', $studentId)->delete();
+            $users->where('id_user', $userId)->delete();
+        }
+    }
+
+    public function test_classmates_endpoint_is_not_available_to_lecturers(): void
+    {
+        $lecturerUser = (new User)->where('role', 'dosen')->where('is_active', true)->first();
+        $this->assertNotNull($lecturerUser);
+
+        $this->withToken($this->tokenFor($lecturerUser))
+            ->getJson('/api/classmates')
+            ->assertForbidden();
     }
 
     public function test_lecturer_and_admin_endpoints_enforce_roles_and_return_expected_structures(): void
